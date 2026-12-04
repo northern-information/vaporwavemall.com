@@ -62,3 +62,7 @@ Besides the site Worker (root `wrangler.jsonc`), the repo ships a standalone gen
 - **Tests:** `worker.test.ts` (Vitest). Run `npm test`.
 - **Deploy:** `.github/workflows/deploy.yml` runs `npm test`, then deploys the site, then deploys the proxy as a second `cloudflare/wrangler-action` step (`deploy --config workers/cors-proxy/wrangler.jsonc`). A failing test blocks both deploys.
 - **When changing it:** update `workers/cors-proxy/README.md` too, and keep it framework-agnostic (it's a generalized proxy, not vaporwavemall-specific).
+
+## 3Y3R1E
+
+`/3y3r1e/` is a route-choosing game. Each iteration is a `Ruleset` in `src/ts/lib/3y3r1e-engine.ts` (DOM-free, injectable rng, tested in `tests/3y3r1e.test.ts`); `src/ts/3y3r1e.ts` renders whichever one `?v=N` selects, defaulting to `LATEST`. To iterate, add a new ruleset and bump `LATEST` rather than editing an old one: earlier versions stay playable at `?v=N`.
