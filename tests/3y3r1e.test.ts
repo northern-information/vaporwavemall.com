@@ -6,6 +6,7 @@ import {
   Ruleset,
   V1,
   V2,
+  V3,
   odds,
 } from "../src/ts/lib/3y3r1e-engine";
 
@@ -42,7 +43,7 @@ describe("3y3r1e engine, v1", () => {
           for (const m of n.stakes) expect(g.alive[m]).toBe(true);
       }
     }
-    expect(RULESETS[LATEST]).toBe(V2);
+    expect(RULESETS[LATEST]).toBe(V3);
   });
 
   it("computes 2d6 odds", () => {
@@ -58,7 +59,7 @@ describe("3y3r1e engine, v1", () => {
     expect(g.pending?.kind).toBe("event");
     expect(g.moveInfo("0").ok).toBe(false); // must resolve first
     const r = g.accept()!;
-    expect(r).toEqual({ outcome: true, res: "a", amount: 4 }); // triple + Ψ
+    expect(r).toEqual({ outcome: true, triple: true, res: "a", amount: 4 }); // triple + Ψ
     expect(g.t).toBe(1);
     expect(g.ticks).toBe(1);
     expect(g.charges["2"]).toBe(2);
@@ -186,7 +187,12 @@ describe("3y3r1e engine, v2", () => {
   it("pays 2 on a triple and keys terminals against their own route", () => {
     const g = new Game(seq(0), V2);
     g.move("2"); // TTT
-    expect(g.accept()).toEqual({ outcome: true, res: "photon", amount: 2 });
+    expect(g.accept()).toEqual({
+      outcome: true,
+      triple: true,
+      res: "photon",
+      amount: 2,
+    });
     g.at = "8";
     g.t = 10;
     g.res = { photon: 9, opsin: 4 };
@@ -209,5 +215,37 @@ describe("3y3r1e engine, v2", () => {
     g.alive["Φ"] = true;
     expect(g.move("X3").ok).toBe(true);
     expect(g.done).toBe("X3");
+  });
+});
+
+describe("3y3r1e engine, v3", () => {
+  it("plays by v2's rules under other names", () => {
+    const strip = (r: Ruleset) => ({
+      ...r,
+      version: 0,
+      lex: null,
+      rules: null,
+      majors: r.majors.map((m) => m.id),
+      nodes: r.nodes.map(({ name: _n, glyph: _g, ...n }) => n),
+    });
+    expect(strip(V3)).toEqual(strip(V2));
+  });
+
+  it("speaks in its own lexicon", () => {
+    const g = new Game(seq(0), V3);
+    g.move("2");
+    expect(g.peek()).toMatchObject({ outcome: true, triple: true });
+    g.accept();
+    expect(g.log.at(-1)).toBe("2: ☉☉☉ → ☉  +2 photon");
+    expect(g.moveInfo("5").ok).toBe(true);
+    g.at = "1";
+    expect(g.moveInfo("G1").reason).toBe("needs ☉≥4 (have 1)");
+    g.at = "2";
+    g.move("D1");
+    expect(g.log.at(-1)).toBe("→ iris  +1s");
+    g.roll("Σ", 0); // 1+1 vs 6
+    expect(g.log.at(-1)).toMatch(/iris staked.*iris is dead/);
+    g.at = "G1";
+    expect(g.moveInfo("8").reason).toBe("iris held this. iris is dead");
   });
 });
