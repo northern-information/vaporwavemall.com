@@ -183,12 +183,27 @@ describe("3y3r1e engine, v2", () => {
     expect(g.res).toEqual({ photon: 3, opsin: 3 });
   });
 
+  it("pays 2 on a triple and keys terminals against their own route", () => {
+    const g = new Game(seq(0), V2);
+    g.move("2"); // TTT
+    expect(g.accept()).toEqual({ outcome: true, res: "photon", amount: 2 });
+    g.at = "8";
+    g.t = 10;
+    g.res = { photon: 9, opsin: 4 };
+    expect(g.moveInfo("X1").reason).toMatch(/cannot pay 5 opsin/);
+    g.at = "9";
+    g.f = 8;
+    g.alive["Ω"] = false;
+    g.res = { photon: 4, opsin: 9 };
+    expect(g.moveInfo("X2").reason).toMatch(/cannot pay 5 photon/);
+  });
+
   it("needs every major alive for X3", () => {
     const g = new Game(seq(0), V2);
     g.at = "D3";
-    g.t = 6;
-    g.f = 6;
-    g.res = { photon: 3, opsin: 3 };
+    g.t = 7;
+    g.f = 7;
+    g.res = { photon: 6, opsin: 6 };
     g.alive["Φ"] = false;
     expect(g.moveInfo("X3").reason).toMatch(/Φ alive/);
     g.alive["Φ"] = true;

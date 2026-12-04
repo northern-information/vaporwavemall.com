@@ -542,6 +542,11 @@ ol {
     & .ey-node-id {
       fill: #000;
     }
+
+    & .ey-inner {
+      fill: #fff;
+      stroke: #000;
+    }
   }
 
   &:focus-visible circle,

@@ -59,6 +59,8 @@ export interface Ruleset {
   bend: { res: string; max: number };
   /** Skip a 2d6 entirely. */
   ward: { res: string; cost: number } | null;
+  /** What an event pays when all three reels agree. Otherwise it pays 1. */
+  triple: number;
   /** Paid out when a staked major survives. */
   boon: Cost;
   /** Majors with passive effects while alive. */
@@ -218,6 +220,7 @@ export const V1: Ruleset = {
   respin: { res: "a", cost: 1 },
   bend: { res: "b", max: 3 },
   ward: { res: "c", cost: 3 },
+  triple: 3,
   boon: { a: 1, b: 1, c: 1 },
   tollDiscount: "Σ",
   rollBonus: "Λ",
@@ -233,6 +236,11 @@ export const V1: Ruleset = {
 // ---------- v2 ----------
 // The same map, turned 90° counter-clockwise, with most of the rules removed:
 // two resources, two levers, three majors, no tolls, no wards, no passives.
+//
+// Balance notes. Keys are cross-wired against the map: the T-leaning nodes
+// mostly pay photon but X1 (the T terminal) wants opsin, and the F-leaning
+// side is opsin-rich but X2 wants photon. So the key is always a detour, and
+// it competes with the lever that resource also pays for.
 
 const V2_RES: Record<string, string> = {
   "0": "cycle",
@@ -247,10 +255,13 @@ const V2_RES: Record<string, string> = {
   "9": "opsin",
 };
 const V2_STAKE: Record<string, string> = { D1: "Σ", D2: "Φ", D3: "Ω" };
-const V2_KEY: Record<string, Cost> = {
-  X1: { photon: 4 },
-  X2: { opsin: 4 },
-  X3: { photon: 3, opsin: 3 },
+const V2_TERMINAL: Record<
+  string,
+  Pick<TerminalNode, "needT" | "needF" | "key">
+> = {
+  X1: { needT: 10, needF: 0, key: { opsin: 5 } },
+  X2: { needT: 0, needF: 8, key: { photon: 5 } },
+  X3: { needT: 7, needF: 7, key: { photon: 6, opsin: 6 } },
 };
 
 export const V2: Ruleset = {
@@ -276,7 +287,7 @@ export const V2: Ruleset = {
         return {
           ...n,
           ...at,
-          key: V2_KEY[n.id],
+          ...V2_TERMINAL[n.id],
           alive: n.id === "X3" ? ["Σ", "Φ", "Ω"] : [],
         };
     }
@@ -286,12 +297,13 @@ export const V2: Ruleset = {
   respin: { res: "photon", cost: 1 },
   bend: { res: "opsin", max: 3 },
   ward: null,
+  triple: 2,
   boon: { photon: 2, opsin: 2 },
   rules: [
     "choose routes upward. arrive at a terminal: X1, X2 or X3. fewer ticks (t) is better.",
-    "○ events resolve on three reels. majority decides T or F. each pays 1 of the node's resource, 3 on a triple. gates and terminals need enough T or F. lingering for another event costs 1t.",
+    "○ events resolve on three reels. majority decides T or F. each pays 1 of the node's resource, 2 when all three agree. gates and terminals need enough T or F. lingering for another event costs 1t.",
     "◇ entering a decision stakes its major on 2d6. roll under the target and the major is dead. this is not undone. survive and it pays 2 of each.",
-    "<b>photon</b> re-spins one reel. <b>opsin</b> bends a 2d6 by ±1 each, up to ±3. terminals take a key in one or both.",
+    "<b>photon</b> re-spins one reel. <b>opsin</b> bends a 2d6 by ±1 each, up to ±3. terminals take a key, and it is never the resource their own route pays most.",
   ],
 };
 
@@ -545,7 +557,7 @@ export class Game {
     const outcome = trues >= 2;
     const res = this.eventRes(n);
     const amount =
-      (trues === 3 || trues === 0 ? 3 : 1) +
+      (trues === 3 || trues === 0 ? this.rules.triple : 1) +
       (this.has(this.rules.payoutBonus) ? 1 : 0);
     if (outcome) this.t++;
     else this.f++;
