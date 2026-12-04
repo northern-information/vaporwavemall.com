@@ -716,6 +716,56 @@ ol {
   object-position: 50% 30%;
 }
 
+/* sprites: on the map, and on a small stage above the action panel */
+
+.ey-sprite {
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.ey-stage {
+  position: relative;
+  height: 128px;
+  overflow: hidden;
+  border: 1px solid #fff;
+  border-bottom: 0;
+  background: #0d0d0d center 32% / cover;
+  image-rendering: pixelated;
+
+  /* push the scene back so the figures stand in front of it */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#000a 0%, #0006 55%, #000d 100%);
+  }
+
+  & .ey-sprite {
+    position: absolute;
+    bottom: 8px;
+    width: 72px;
+  }
+
+  & .ey-hero {
+    left: 22%;
+  }
+
+  & .ey-foe {
+    right: 22%;
+
+    &.ey-flee {
+      animation: ey-flee 0.9s ease-in forwards;
+    }
+  }
+}
+
+@keyframes ey-flee {
+  100% {
+    opacity: 0;
+    transform: translateX(70px);
+  }
+}
+
 .ey-flavor {
   margin: 2px 0 4px;
   font-style: italic;

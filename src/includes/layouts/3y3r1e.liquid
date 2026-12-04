@@ -14,7 +14,13 @@ layout: base.liquid
       <div id="ey-res" class="ey-hud"></div>
     </div>
     <ul id="ey-majors" class="ey-majors"></ul>
-    <section id="ey-action" class="ey-action" aria-live="polite"></section>
+    <div class="ey-panel">
+      <div id="ey-stage" class="ey-stage" hidden>
+        <img id="ey-hero" class="ey-sprite ey-hero" alt="">
+        <img id="ey-foe" class="ey-sprite ey-foe" alt="" hidden>
+      </div>
+      <section id="ey-action" class="ey-action" aria-live="polite"></section>
+    </div>
     <section id="ey-inspect" class="ey-inspect"></section>
     <ol id="ey-log" class="ey-log"></ol>
     <details class="ey-rules">

@@ -8,6 +8,7 @@ import {
   RollResult,
   odds,
 } from "./lib/3y3r1e-engine.js";
+import { SPRITE_H, SPRITE_W, buildSprites } from "./lib/3y3r1e-sprites.js";
 
 // ?v=N plays a preserved iteration. No parameter plays the latest.
 const asked = Number(new URLSearchParams(location.search).get("v"));
@@ -30,6 +31,14 @@ const majorsEl = $("ey-majors");
 const toastEl = $("ey-toast");
 
 type Tone = "good" | "bad";
+
+// Rulesets with a cast get sprites: a token that walks the map, the majors
+// standing by their nodes, and a small stage above the action panel.
+const cast = rules.cast;
+const sprites = cast ? buildSprites() : null;
+const MAP_SCALE = 2;
+const TOKEN_W = SPRITE_W * MAP_SCALE;
+const TOKEN_H = SPRITE_H * MAP_SCALE;
 
 let game = new Game(rules);
 let busy = false;
@@ -57,6 +66,144 @@ const el = <K extends keyof SVGElementTagNameMap>(
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
   parent.appendChild(e);
   return e;
+};
+
+// ---------- sprites ----------
+
+interface Actor {
+  set: (src: string) => void;
+  frames: string[];
+  i: number;
+  every: number;
+  loop: boolean;
+  done?: () => void;
+}
+const actors = new Map<string, Actor>();
+
+/** Put an animation on something that shows one frame at a time. */
+const play = (
+  key: string,
+  set: (src: string) => void,
+  frames: string[],
+  opts: { every?: number; loop?: boolean; done?: () => void } = {},
+) => {
+  set(frames[0]);
+  if (still) {
+    // no motion: show where the animation ends up
+    if (opts.loop === false) set(frames[frames.length - 1]);
+    actors.delete(key);
+    return opts.loop === false ? opts.done?.() : undefined;
+  }
+  actors.set(key, {
+    set,
+    frames,
+    i: 0,
+    every: opts.every ?? 2,
+    loop: opts.loop ?? true,
+    done: opts.done,
+  });
+};
+
+let beat = 0;
+if (sprites && !still)
+  setInterval(() => {
+    beat++;
+    for (const [key, a] of actors) {
+      if (beat % a.every) continue;
+      if (a.i + 1 >= a.frames.length) {
+        if (!a.loop) {
+          actors.delete(key);
+          a.done?.();
+          continue;
+        }
+        a.i = 0;
+      } else a.i++;
+      a.set(a.frames[a.i]);
+    }
+  }, 130);
+
+let tokenEl: SVGImageElement | null = null;
+const foeEls = new Map<string, SVGImageElement>();
+const tokenAt = (id: string) => {
+  const n = game.node(id);
+  return { x: n.x - 26 - TOKEN_W, y: n.y - TOKEN_H + 24 };
+};
+const placeToken = (x: number, y: number) => {
+  tokenEl?.setAttribute("x", String(x));
+  tokenEl?.setAttribute("y", String(y));
+};
+
+/** Walk the token along an edge, then carry on. */
+const walk = (from: string, to: string, ticks: number, done: () => void) => {
+  if (!sprites || !tokenEl || still) return done();
+  busy = true;
+  const a = tokenAt(from);
+  const b = tokenAt(to);
+  const setToken = (src: string) => tokenEl!.setAttribute("href", src);
+  play("token", setToken, sprites.domina.walk, { every: 1 });
+  const duration = Math.min(800, 360 * ticks);
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const k = Math.min(1, (now - t0) / duration);
+    placeToken(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+    if (k < 1) return requestAnimationFrame(step);
+    play("token", setToken, sprites.domina.idle, { every: 3 });
+    busy = false;
+    done();
+  };
+  requestAnimationFrame(step);
+};
+
+const stageEl = $("ey-stage");
+const heroEl = $("ey-hero") as HTMLImageElement;
+const foeEl = $("ey-foe") as HTMLImageElement;
+let sceneKey = "";
+
+/** Stage the current moment: who is here, and what just happened to them. */
+const renderScene = () => {
+  if (!sprites || !cast) return;
+  const p = game.pending;
+  let backdrop = rules.art?.banner;
+  let hero = "idle";
+  let foe: string | null = null;
+  let foeAnim = "idle";
+  let flee = false;
+  if (lastRoll) {
+    backdrop = rules.art?.decision;
+    foe = cast.majors[lastRoll.stake];
+    if (!lastRoll.survived) {
+      hero = "command";
+      foeAnim = "dissolve";
+    }
+  } else if (p?.kind === "decision") {
+    backdrop = rules.art?.decision;
+    foe = cast.majors[stake ?? p.candidates[0]];
+  } else if (p?.kind === "event") {
+    foe = cast.minor;
+    if (!spinning) {
+      if (game.peek()!.outcome) {
+        hero = "command";
+        foeAnim = "kneel";
+      } else flee = true;
+    }
+  }
+  const key = [backdrop, hero, foe, foeAnim, flee, game.log.length].join("|");
+  if (key === sceneKey) return;
+  sceneKey = key;
+
+  stageEl.style.backgroundImage = backdrop ? `url(${backdrop})` : "";
+  play("hero", (src) => (heroEl.src = src), sprites[cast.player][hero], {
+    every: 3,
+  });
+  foeEl.hidden = !foe;
+  foeEl.classList.toggle("ey-flee", flee);
+  if (!foe) return void actors.delete("foe");
+  const once = foeAnim === "dissolve";
+  play("foe", (src) => (foeEl.src = src), sprites[foe][foeAnim], {
+    every: once ? 1 : 2,
+    loop: !once,
+    done: () => (foeEl.hidden = true),
+  });
 };
 
 // ---------- words ----------
@@ -167,6 +314,44 @@ const buildMap = () => {
     g.addEventListener("blur", setHover(null));
     nodeEls.set(n.id, g);
   }
+
+  if (!sprites || !cast) return;
+  const actorsG = el("g", { class: "ey-actors" }, svg);
+  for (const n of NODES) {
+    if (n.kind !== "decision" || n.stakes.length !== 1) continue;
+    const who = cast.majors[n.stakes[0]];
+    const img = el(
+      "image",
+      {
+        x: n.x + 28,
+        y: n.y - TOKEN_H + 24,
+        width: TOKEN_W,
+        height: TOKEN_H,
+        class: "ey-sprite",
+      },
+      actorsG,
+    );
+    foeEls.set(n.id, img);
+    play(
+      `map:${n.id}`,
+      (src) => img.setAttribute("href", src),
+      sprites[who].idle,
+      {
+        every: 2,
+      },
+    );
+  }
+  tokenEl = el(
+    "image",
+    { width: TOKEN_W, height: TOKEN_H, class: "ey-sprite" },
+    actorsG,
+  );
+  play(
+    "token",
+    (src) => tokenEl!.setAttribute("href", src),
+    sprites[cast.player].idle,
+    { every: 3 },
+  );
 };
 
 const subLabel = (n: MapNode): string => {
@@ -224,6 +409,15 @@ const renderMap = () => {
     );
     g.setAttribute("aria-label", `${nodeName(n.id)} ${subLabel(n)}`);
     subEls.get(n.id)!.textContent = subLabel(n);
+  }
+  const here = tokenAt(game.at);
+  placeToken(here.x, here.y);
+  for (const [id, img] of foeEls) {
+    const n = node(id);
+    const who = n.kind === "decision" ? n.stakes[0] : "";
+    // a dead major leaves the map; one already faced fades back
+    img.style.display = game.alive[who] ? "" : "none";
+    img.style.opacity = game.resolved.has(id) ? "0.4" : "";
   }
 };
 
@@ -372,7 +566,6 @@ const renderAction = () => {
     const chance = odds(p.target, game.rollMod(bend));
     const who = majorName(stake);
     html = `
-      ${art(rules.art?.decision, "")}
       <h2>${nodeName(game.at)}: ${p.candidates.length > 1 ? "one of these stands" : `${who} stands`} under the dice</h2>
       ${
         p.candidates.length > 1
@@ -452,6 +645,7 @@ const render = () => {
   renderHud();
   renderAction();
   renderInspect();
+  renderScene();
 };
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -570,6 +764,7 @@ const rollDice = () => {
 
 const tryMove = (id: string) => {
   if (busy || lastRoll || id === game.at || game.done) return;
+  const from = game.at;
   const wasOpen = game.opened.has(id);
   const info = game.move(id);
   if (!info.ok) {
@@ -595,9 +790,11 @@ const tryMove = (id: string) => {
       }
     }
   }
-  if (game.pending?.kind === "event") spinReels();
-  else render();
-  follow();
+  walk(from, id, info.ticks, () => {
+    if (game.pending?.kind === "event") spinReels();
+    else render();
+    follow();
+  });
 };
 
 const restart = () => {
@@ -608,6 +805,7 @@ const restart = () => {
   bend = 0;
   newBest = false;
   shown = {};
+  sceneKey = "";
   render();
   follow();
 };
@@ -678,6 +876,7 @@ $("ey-versions").innerHTML = Object.keys(RULESETS)
 
 for (const [k, v] of Object.entries(rules.theme ?? {}))
   document.body.style.setProperty(k, v);
+stageEl.hidden = !sprites;
 if (rules.art) {
   const banner = $("ey-banner") as HTMLImageElement;
   banner.src = rules.art.banner;

@@ -96,6 +96,8 @@ export interface Ruleset {
   flavor?: { T: string[]; F: string[] };
   /** Scene art, as site paths. */
   art?: { banner: string; decision: string; endings: Record<string, string> };
+  /** Which sprite plays whom: the player, a passing foe, and each major. */
+  cast?: { player: string; minor: string; majors: Record<string, string> };
   /** CSS custom properties that recolour the page. */
   theme?: Record<string, string>;
   tollDiscount?: string;
@@ -521,6 +523,11 @@ export const V4: Ruleset = {
     banner: `${ART}/street.jpg`,
     decision: `${ART}/parlor.jpg`,
     endings: { X3: `${ART}/street.jpg` },
+  },
+  cast: {
+    player: "domina",
+    minor: "shade",
+    majors: { Σ: "patron", Φ: "keeper", Ω: "hollow" },
   },
   theme: {
     "--ey-lux": "#e2b24c",
