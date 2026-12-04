@@ -1,0 +1,29 @@
+---
+layout: base.liquid
+---
+<main class="ey-layout">
+  <div class="ey-map-wrap">
+    <svg id="ey-map" viewBox="0 0 960 640" role="group" aria-label="map"></svg>
+    <p id="ey-legend" class="ey-legend">
+      ○ event &nbsp; ◇ decision &nbsp; □ gate &nbsp; ▣ terminal &nbsp;·&nbsp; edge labels: ticks, then toll &nbsp;·&nbsp; dashed: held by a major
+    </p>
+  </div>
+  <aside class="ey-side">
+    <header class="ey-head"><h1>3Y3R1E</h1><nav id="ey-versions" aria-label="version"></nav></header>
+    <div class="ey-hud">
+      <div><span class="ey-k">t</span><span id="ey-ticks">0</span></div>
+      <div><span class="ey-k">T</span><span id="ey-t">0</span></div>
+      <div><span class="ey-k">F</span><span id="ey-f">0</span></div>
+    </div>
+    <div id="ey-res" class="ey-hud"></div>
+    <ul id="ey-majors" class="ey-majors"></ul>
+    <section id="ey-action" class="ey-action" aria-live="polite"></section>
+    <section id="ey-inspect" class="ey-inspect"></section>
+    <ol id="ey-log" class="ey-log"></ol>
+    <details class="ey-rules">
+      <summary>rules</summary>
+      <div id="ey-rules"></div>
+    </details>
+    <button id="ey-restart" class="ey-btn ey-restart">restart</button>
+  </aside>
+</main>

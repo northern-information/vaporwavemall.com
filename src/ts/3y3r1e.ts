@@ -1,38 +1,37 @@
 import {
-  EDGES,
   Edge,
   Game,
-  MAJORS,
-  MAJOR_NOTES,
-  MAX_BEND,
-  Major,
+  LATEST,
   MapNode,
-  NODES,
-  RESPIN_COST,
+  RULESETS,
   RollResult,
-  WARD_COST,
-  edgeBetween,
   formatCost,
-  node,
   odds,
-} from "./lib/subtrahend-engine.js";
+} from "./lib/3y3r1e-engine.js";
+
+// ?v=1 plays the preserved first iteration. No parameter plays the latest.
+const asked = Number(new URLSearchParams(location.search).get("v"));
+const rules = RULESETS[asked] ?? RULESETS[LATEST];
+const MAJORS = rules.majors;
+const NODES = rules.nodes;
+const EDGES = rules.edges;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const BEST_KEY = "subtrahend-best";
+const BEST_KEY = `3y3r1e-best-v${rules.version}`;
 const DICE = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
-const svg = document.getElementById("sb-map") as unknown as SVGSVGElement;
-const actionEl = $("sb-action");
-const inspectEl = $("sb-inspect");
-const logEl = $("sb-log");
-const majorsEl = $("sb-majors");
+const svg = document.getElementById("ey-map") as unknown as SVGSVGElement;
+const actionEl = $("ey-action");
+const inspectEl = $("ey-inspect");
+const logEl = $("ey-log");
+const majorsEl = $("ey-majors");
 
-let game = new Game();
+let game = new Game(rules);
 let busy = false;
 let hover: string | null = null;
-let stake: Major | null = null;
+let stake: string | null = null;
 let bend = 0;
 let lastRoll: RollResult | null = null;
 
@@ -54,11 +53,20 @@ const el = <K extends keyof SVGElementTagNameMap>(
   return e;
 };
 
+const node = (id: string) => game.node(id);
+const edgeBetween = (a: string, b: string) => game.edgeBetween(a, b);
+const cost1 = (res: string, n: number) =>
+  res.length === 1 ? `${n}${res}` : `${n} ${res}`;
+const allAlive =
+  MAJORS.length === 5 ? "all five alive" : `all ${MAJORS.length} alive`;
+
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 // ---------- map ----------
 
 const buildMap = () => {
+  svg.setAttribute("viewBox", rules.viewBox);
+  svg.classList.toggle("ey-portrait", rules.portrait);
   const edgesG = el("g", {}, svg);
   const labelsG = el("g", {}, svg);
   const nodesG = el("g", {}, svg);
@@ -68,12 +76,12 @@ const buildMap = () => {
     const b = node(e.b);
     const line = el(
       "line",
-      { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "sb-edge" },
+      { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "ey-edge" },
       edgesG,
     );
     const label = el(
       "text",
-      { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 4, class: "sb-edge-label" },
+      { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 4, class: "ey-edge-label" },
       labelsG,
     );
     edgeEls.set(e, { line, label });
@@ -83,7 +91,7 @@ const buildMap = () => {
     const g = el(
       "g",
       {
-        class: `sb-node sb-${n.kind}`,
+        class: `ey-node ey-${n.kind}`,
         transform: `translate(${n.x} ${n.y})`,
         tabindex: 0,
         role: "button",
@@ -97,13 +105,13 @@ const buildMap = () => {
     if (n.kind === "terminal")
       el(
         "rect",
-        { x: -13, y: -13, width: 26, height: 26, class: "sb-inner" },
+        { x: -13, y: -13, width: 26, height: 26, class: "ey-inner" },
         g,
       );
-    el("text", { y: 5, class: "sb-node-id" }, g).textContent = n.id;
-    subEls.set(n.id, el("text", { y: 40, class: "sb-node-sub" }, g));
+    el("text", { y: 5, class: "ey-node-id" }, g).textContent = n.id;
+    subEls.set(n.id, el("text", { y: 40, class: "ey-node-sub" }, g));
     if (n.kind === "terminal")
-      el("text", { y: 56, class: "sb-node-sub" }, g).textContent =
+      el("text", { y: 56, class: "ey-node-sub" }, g).textContent =
         n.alive.length === MAJORS.length
           ? "all alive"
           : [
@@ -148,7 +156,7 @@ const subLabel = (n: MapNode): string => {
     case "gate":
       return game.opened.has(n.id)
         ? "open"
-        : `${needs(n)} ${formatCost(n.key)}`;
+        : `${needs(n)} ${formatCost(n.key)}`.trim();
     case "terminal":
       return `${needs(n)} ${formatCost(n.key)}`;
   }
@@ -160,7 +168,7 @@ const renderMap = () => {
     const touches = e.a === game.at || e.b === game.at;
     line.setAttribute(
       "class",
-      `sb-edge${e.heldBy ? " sb-held" : ""}${closed ? " sb-closed" : ""}${touches && !closed ? " sb-near" : ""}`,
+      `ey-edge${e.heldBy ? " ey-held" : ""}${closed ? " ey-closed" : ""}${touches && !closed ? " ey-near" : ""}`,
     );
     const toll = formatCost(game.toll(e));
     label.textContent = closed
@@ -177,12 +185,12 @@ const renderMap = () => {
     g.setAttribute(
       "class",
       [
-        "sb-node",
-        `sb-${n.kind}`,
-        n.id === game.at ? "sb-here" : "",
-        info.ok ? "sb-go" : "",
-        adjacent && !info.ok ? "sb-blocked" : "",
-        spent ? "sb-spent" : "",
+        "ey-node",
+        `ey-${n.kind}`,
+        n.id === game.at ? "ey-here" : "",
+        info.ok ? "ey-go" : "",
+        adjacent && !info.ok ? "ey-blocked" : "",
+        spent ? "ey-spent" : "",
       ].join(" "),
     );
     g.setAttribute("aria-label", `${n.id} ${subLabel(n)}`);
@@ -193,15 +201,18 @@ const renderMap = () => {
 // ---------- panels ----------
 
 const renderHud = () => {
-  $("sb-ticks").textContent = String(game.ticks);
-  $("sb-t").textContent = String(game.t);
-  $("sb-f").textContent = String(game.f);
-  $("sb-a").textContent = String(game.res.a);
-  $("sb-b").textContent = String(game.res.b);
-  $("sb-c").textContent = String(game.res.c);
+  $("ey-ticks").textContent = String(game.ticks);
+  $("ey-t").textContent = String(game.t);
+  $("ey-f").textContent = String(game.f);
+  $("ey-res").innerHTML = rules.resources
+    .map(
+      (r) =>
+        `<div><span class="ey-k">${r}</span><span>${game.res[r]}</span></div>`,
+    )
+    .join("");
   majorsEl.innerHTML = MAJORS.map(
     (m) =>
-      `<li class="${game.alive[m] ? "" : "sb-dead"}"><b>${m}</b> <span>${game.alive[m] ? MAJOR_NOTES[m] : "dead."}</span></li>`,
+      `<li class="${game.alive[m.id] ? "" : "ey-dead"}"><b>${m.id}</b> <span>${game.alive[m.id] ? m.note : "dead."}</span></li>`,
   ).join("");
   logEl.innerHTML = game.log
     .slice(-7)
@@ -211,7 +222,7 @@ const renderHud = () => {
 };
 
 const btn = (act: string, label: string, disabled = false, cls = "") =>
-  `<button class="sb-btn ${cls}" data-act="${act}"${disabled ? " disabled" : ""}>${label}</button>`;
+  `<button class="ey-btn ${cls}" data-act="${act}"${disabled ? " disabled" : ""}>${label}</button>`;
 
 const readBest = (): Record<string, number> => {
   try {
@@ -229,52 +240,61 @@ const renderAction = () => {
     const r = lastRoll;
     const mod = r.mod ? (r.mod > 0 ? ` +${r.mod}` : ` −${-r.mod}`) : "";
     html = `
-      <div class="sb-dice">${DICE[r.dice[0] - 1]}${DICE[r.dice[1] - 1]}</div>
+      <div class="ey-dice">${DICE[r.dice[0] - 1]}${DICE[r.dice[1] - 1]}</div>
       <p>${r.dice[0]} + ${r.dice[1]}${mod} = <b>${r.total}</b> against ${r.target}</p>
-      <p class="${r.survived ? "" : "sb-verdict"}">${r.survived ? `${r.stake} lives. +1a +1b +1c` : `${r.stake} is dead.`}</p>
-      ${btn("continue", "continue", false, "sb-primary")}`;
+      <p class="${r.survived ? "" : "ey-verdict"}">${r.survived ? `${r.stake} lives. +${formatCost(rules.boon)}` : `${r.stake} is dead.`}</p>
+      ${btn("continue", "continue", false, "ey-primary")}`;
   } else if (game.done) {
     const best = readBest();
     html = `
       <h2>${game.done}</h2>
-      <p>${game.ticks}t &nbsp;·&nbsp; ${game.aliveCount}/5 alive &nbsp;·&nbsp; T${game.t} F${game.f}</p>
-      <p class="sb-dim">best: ${["X1", "X2", "X3"].map((x) => `${x} ${best[x] ?? "–"}`).join(" &nbsp; ")}</p>
-      ${btn("restart", "again", false, "sb-primary")}`;
+      <p>${game.ticks}t &nbsp;·&nbsp; ${game.aliveCount}/${MAJORS.length} alive &nbsp;·&nbsp; T${game.t} F${game.f}</p>
+      <p class="ey-dim">best: ${["X1", "X2", "X3"].map((x) => `${x} ${best[x] ?? "–"}`).join(" &nbsp; ")}</p>
+      ${btn("restart", "again", false, "ey-primary")}`;
   } else if (p?.kind === "event") {
-    const canRespin = game.res.a >= RESPIN_COST;
+    const canRespin = game.canRespin();
+    const price = cost1(rules.respin.res, rules.respin.cost);
     html = `
-      <div class="sb-reels">${p.reels
+      <div class="ey-reels">${p.reels
         .map(
           (r, i) =>
-            `<button class="sb-reel" data-act="respin" data-i="${i}"${canRespin ? "" : " disabled"} aria-label="reel ${i + 1}: ${r ? "T" : "F"}. re-spin for ${RESPIN_COST}a">${r ? "T" : "F"}</button>`,
+            `<button class="ey-reel" data-act="respin" data-i="${i}"${canRespin ? "" : " disabled"} aria-label="reel ${i + 1}: ${r ? "T" : "F"}. re-spin for ${price}">${r ? "T" : "F"}</button>`,
         )
         .join("")}</div>
-      <p class="sb-dim">press a reel to re-spin it (${RESPIN_COST}a)</p>
-      ${btn("accept", "accept", false, "sb-primary")}`;
+      <p class="ey-dim">press a reel to re-spin it (${price})</p>
+      ${btn("accept", "accept", false, "ey-primary")}`;
   } else if (p?.kind === "decision") {
     if (!stake || !p.candidates.includes(stake)) stake = p.candidates[0];
-    const maxBend = Math.min(MAX_BEND, game.res.b);
+    const maxBend = Math.min(rules.bend.max, game.res[rules.bend.res]);
+    const bonus = rules.rollBonus;
+    const ward = rules.ward;
     bend = Math.max(-maxBend, Math.min(maxBend, bend));
     const chance = odds(p.target, game.rollMod(bend));
     html = `
-      <h2>${game.at}: one of these stands under the dice</h2>
-      <div class="sb-stakes">${p.candidates
-        .map((m) => btn(`stake:${m}`, m, false, m === stake ? "sb-on" : ""))
-        .join("")}</div>
-      <p>2d6${game.alive["Λ"] ? " +1 (Λ)" : ""} ≥ ${p.target} or ${stake} is dead.</p>
-      <div class="sb-bend">
+      <h2>${game.at}: ${p.candidates.length > 1 ? "one of these stands" : `${stake} stands`} under the dice</h2>
+      ${
+        p.candidates.length > 1
+          ? `<div class="ey-stakes">${p.candidates
+              .map((m) =>
+                btn(`stake:${m}`, m, false, m === stake ? "ey-on" : ""),
+              )
+              .join("")}</div>`
+          : ""
+      }
+      <p>2d6${bonus && game.alive[bonus] ? ` +1 (${bonus})` : ""} ≥ ${p.target} or ${stake} is dead.</p>
+      <div class="ey-bend">
         ${btn("bend:-1", "−", bend <= -maxBend)}
-        <span>bend ${bend > 0 ? "+" : ""}${bend} &nbsp;(${Math.abs(bend)}b)</span>
+        <span>bend ${bend > 0 ? "+" : ""}${bend} &nbsp;(${cost1(rules.bend.res, Math.abs(bend))})</span>
         ${btn("bend:1", "+", bend >= maxBend)}
       </div>
       <p>${stake} survives: <b>${pct(chance)}</b></p>
-      <div class="sb-row">
-        ${btn("roll", "roll 2d6", false, "sb-primary")}
-        ${btn("ward", `ward (${WARD_COST}c)`, game.res.c < WARD_COST)}
+      <div class="ey-row">
+        ${btn("roll", "roll 2d6", false, "ey-primary")}
+        ${ward ? btn("ward", `ward (${cost1(ward.res, ward.cost)})`, game.res[ward.res] < ward.cost) : ""}
       </div>`;
   } else {
     const n = node(game.at);
-    html = `<h2>at ${n.id}</h2><p class="sb-dim">choose a route on the map.</p>`;
+    html = `<h2>at ${n.id}</h2><p class="ey-dim">choose a route on the map.</p>`;
     if (game.canLinger()) html += btn("linger", "linger: another event (+1t)");
   }
   actionEl.innerHTML = html;
@@ -283,7 +303,7 @@ const renderAction = () => {
 const describe = (n: MapNode): string => {
   switch (n.kind) {
     case "event":
-      return `event. each reel is T ${pct(n.p)} of the time. pays ${n.res === "cycle" ? "a, b, c in turn" : n.res}. ${game.charges[n.id] === Infinity ? "never runs out" : `${game.charges[n.id]} left`}.`;
+      return `event. each reel is T ${pct(n.p)} of the time. pays ${n.res === "cycle" ? `${rules.resources.join(", ")} in turn` : n.res}. ${game.charges[n.id] === Infinity ? "never runs out" : `${game.charges[n.id]} left`}.`;
     case "decision":
       return game.resolved.has(n.id)
         ? "decision. spent."
@@ -291,12 +311,12 @@ const describe = (n: MapNode): string => {
     case "gate":
       return game.opened.has(n.id)
         ? "gate. open."
-        : `gate. needs ${needs(n)}. key ${formatCost(n.key)}. stays open.`;
+        : `gate. needs ${needs(n)}.${formatCost(n.key) ? ` key ${formatCost(n.key)}.` : ""} stays open.`;
     case "terminal":
       return `terminal. needs ${[
         needs(n),
         ...(n.alive.length === MAJORS.length
-          ? ["all five alive"]
+          ? [allAlive]
           : n.alive.map((m) => `${m} alive`)),
         ...n.dead.map((m) => `${m} dead`),
       ].join(", ")}. key ${formatCost(n.key)}.`;
@@ -312,7 +332,7 @@ const renderInspect = () => {
     const cost = formatCost(info.cost);
     html += info.ok
       ? `<br>go: +${info.ticks}t${cost ? `, −${cost}` : ""}`
-      : `<br><span class="sb-no">no: ${info.reason}</span>`;
+      : `<br><span class="ey-no">no: ${info.reason}</span>`;
   }
   inspectEl.innerHTML = html;
 };
@@ -341,12 +361,12 @@ const flicker = (
       els[i].textContent = faces[Math.floor(Math.random() * faces.length)];
   }, 60);
   els.forEach((e, i) => {
-    e.classList.add("sb-spinning");
+    e.classList.add("ey-spinning");
     setTimeout(
       () => {
         live.delete(i);
         e.textContent = settle(i);
-        e.classList.remove("sb-spinning");
+        e.classList.remove("ey-spinning");
         if (live.size === 0) {
           clearInterval(tick);
           busy = false;
@@ -365,7 +385,7 @@ const spinReels = (only?: number) => {
   const reels = p.reels.slice();
   flicker(
     () =>
-      Array.from(actionEl.querySelectorAll<HTMLElement>(".sb-reel")).filter(
+      Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-reel")).filter(
         (_, i) => only === undefined || i === only,
       ),
     ["T", "F"],
@@ -378,9 +398,9 @@ const rollDice = () => {
   if (!stake) return;
   const result = game.roll(stake, bend);
   if (!result) return;
-  actionEl.innerHTML = `<div class="sb-dice"><span>⚀</span><span>⚀</span></div><p class="sb-dim">${result.stake} stands under the dice.</p>`;
+  actionEl.innerHTML = `<div class="ey-dice"><span>⚀</span><span>⚀</span></div><p class="ey-dim">${result.stake} stands under the dice.</p>`;
   flicker(
-    () => Array.from(actionEl.querySelectorAll<HTMLElement>(".sb-dice span")),
+    () => Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-dice span")),
     DICE,
     (i) => DICE[result.dice[i] - 1],
     () => {
@@ -388,8 +408,8 @@ const rollDice = () => {
       bend = 0;
       stake = null;
       if (!result.survived && !still) {
-        document.body.classList.add("sb-death");
-        setTimeout(() => document.body.classList.remove("sb-death"), 900);
+        document.body.classList.add("ey-death");
+        setTimeout(() => document.body.classList.remove("ey-death"), 900);
       }
       render();
     },
@@ -423,7 +443,7 @@ const tryMove = (id: string) => {
 
 const restart = () => {
   if (busy) return;
-  game = new Game();
+  game = new Game(rules);
   lastRoll = null;
   stake = null;
   bend = 0;
@@ -448,7 +468,7 @@ actionEl.addEventListener("click", (ev) => {
       if (game.linger()) spinReels();
       break;
     case "stake":
-      stake = arg as Major;
+      stake = arg;
       render();
       break;
     case "bend":
@@ -471,10 +491,26 @@ actionEl.addEventListener("click", (ev) => {
   }
   // Re-rendering replaces the pressed button; keep keyboard focus in the panel.
   if (!actionEl.contains(document.activeElement))
-    actionEl.querySelector<HTMLElement>(".sb-primary")?.focus();
+    actionEl.querySelector<HTMLElement>(".ey-primary")?.focus();
 });
 
-$("sb-restart").addEventListener("click", restart);
+$("ey-restart").addEventListener("click", restart);
+
+$("ey-rules").innerHTML = rules.rules.map((r) => `<p>${r}</p>`).join("");
+$("ey-versions").innerHTML = Object.keys(RULESETS)
+  .map(Number)
+  .map((v) =>
+    v === rules.version
+      ? `<b aria-current="page">v${v}</b>`
+      : `<a href="${v === LATEST ? "./" : `?v=${v}`}">v${v}</a>`,
+  )
+  .join(" ");
+
+if (!EDGES.some((e) => e.toll))
+  $("ey-legend").innerHTML = $("ey-legend").innerHTML.replace(
+    "ticks, then toll",
+    "ticks",
+  );
 
 buildMap();
 render();

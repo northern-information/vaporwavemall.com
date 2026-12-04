@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import {
+  Game as Engine,
+  LATEST,
+  RULESETS,
+  Ruleset,
+  V1,
+  V2,
+  odds,
+} from "../src/ts/lib/3y3r1e-engine";
+
+class Game extends Engine {
+  constructor(rng?: () => number, rules: Ruleset = V1) {
+    super(rules, rng);
+  }
+}
+
+/** rng that replays a fixed list, then repeats the last value. */
+const seq = (...values: number[]) => {
+  let i = 0;
+  return () => values[Math.min(i++, values.length - 1)];
+};
+
+describe("3y3r1e engine, v1", () => {
+  it("has a consistent map", () => {
+    for (const rules of Object.values(RULESETS)) {
+      const g = new Engine(rules);
+      for (const e of rules.edges) {
+        expect(() => g.node(e.a)).not.toThrow();
+        expect(() => g.node(e.b)).not.toThrow();
+        if (e.heldBy) expect(g.alive[e.heldBy]).toBe(true);
+      }
+      expect(rules.nodes.filter((n) => n.kind === "terminal")).toHaveLength(3);
+      const known = (cost: Record<string, number>) =>
+        Object.keys(cost).every((r) => rules.resources.includes(r));
+      for (const n of rules.nodes) {
+        if (n.kind === "gate" || n.kind === "terminal")
+          expect(known(n.key)).toBe(true);
+        if (n.kind === "event" && n.res !== "cycle")
+          expect(rules.resources).toContain(n.res);
+        if (n.kind === "decision")
+          for (const m of n.stakes) expect(g.alive[m]).toBe(true);
+      }
+    }
+    expect(RULESETS[LATEST]).toBe(V2);
+  });
+
+  it("computes 2d6 odds", () => {
+    expect(odds(2, 0)).toBe(1);
+    expect(odds(7, 0)).toBeCloseTo(21 / 36);
+    expect(odds(13, 0)).toBe(0);
+    expect(odds(8, 1)).toBeCloseTo(21 / 36);
+  });
+
+  it("resolves an event on arrival and pays out", () => {
+    const g = new Game(seq(0)); // every reel true
+    expect(g.move("2").ok).toBe(true);
+    expect(g.pending?.kind).toBe("event");
+    expect(g.moveInfo("0").ok).toBe(false); // must resolve first
+    const r = g.accept()!;
+    expect(r).toEqual({ outcome: true, res: "a", amount: 4 }); // triple + Ψ
+    expect(g.t).toBe(1);
+    expect(g.ticks).toBe(1);
+    expect(g.charges["2"]).toBe(2);
+  });
+
+  it("re-spins a reel for a", () => {
+    const g = new Game(seq(0.9, 0.9, 0.9, 0));
+    g.move("2");
+    expect(g.respin(1)).toBe(true);
+    expect(g.res.a).toBe(1);
+    expect(g.pending).toEqual({ kind: "event", reels: [false, true, false] });
+  });
+
+  it("blocks gates below critical mass and tolls the express edge", () => {
+    const g = new Game(seq(0.99));
+    g.move("1");
+    g.accept();
+    expect(g.moveInfo("G1").reason).toMatch(/T≥4/);
+    g.move("2");
+    g.accept();
+    // toll 2b, minus 1 while Σ lives
+    expect(g.moveInfo("5").cost).toEqual({ b: 1 });
+  });
+
+  it("kills a major irrevocably on a failed roll", () => {
+    const g = new Game(seq(0.99, 0.99, 0.99, 0, 0)); // FFF at 2, then snake eyes
+    g.move("2");
+    g.accept();
+    g.move("D1");
+    expect(g.pending?.kind).toBe("decision");
+    const r = g.roll("Σ", 0)!;
+    expect(r.total).toBe(3); // 1 + 1 + Λ
+    expect(r.survived).toBe(false);
+    expect(g.alive["Σ"]).toBe(false);
+    expect(g.resolved.has("D1")).toBe(true);
+    // Σ held G1–8, and its toll discount is gone
+    g.at = "G1";
+    expect(g.moveInfo("8").ok).toBe(false);
+    g.at = "2";
+    expect(g.moveInfo("5").cost).toEqual({ b: 2 });
+  });
+
+  it("bends a roll with b and wards with c", () => {
+    const g = new Game(seq(0));
+    g.at = "2";
+    g.res = { a: 0, b: 3, c: 3 };
+    g.move("D1");
+    expect(g.roll("Σ", 4)).toBeNull();
+    const r = g.roll("Σ", 3)!; // 1+1+3+Λ = 6 vs 6
+    expect(r.survived).toBe(true);
+    expect(g.res.b).toBe(1); // 3 spent, 1 boon
+
+    const w = new Game(seq(0));
+    w.at = "2";
+    w.res = { a: 0, b: 0, c: 3 };
+    w.move("D1");
+    expect(w.ward()).toBe(true);
+    expect(w.res.c).toBe(0);
+    expect(w.aliveCount).toBe(5);
+  });
+
+  it("ends at a terminal only when its conditions hold", () => {
+    const g = new Game(seq(0));
+    g.at = "9";
+    g.f = 9;
+    g.res.c = 4;
+    expect(g.moveInfo("X2").reason).toMatch(/Ω dead/);
+    g.alive["Ω"] = false;
+    expect(g.move("X2").ok).toBe(true);
+    expect(g.done).toBe("X2");
+    expect(g.moveInfo("9").ok).toBe(false);
+  });
+});
+
+describe("3y3r1e engine, v2", () => {
+  it("is the v1 map turned 90° counter-clockwise", () => {
+    const at = (rules: Ruleset, id: string) =>
+      rules.nodes.find((n) => n.id === id)!;
+    // v1 runs left to right; v2 runs bottom to top
+    expect(at(V2, "0").y).toBeGreaterThan(at(V2, "X3").y);
+    expect(at(V2, "X1").x).toBeLessThan(at(V2, "X2").x); // old top is now left
+    expect(V2.edges).toHaveLength(V1.edges.length);
+  });
+
+  it("has two resources, no tolls and no wards", () => {
+    const g = new Game(seq(0), V2);
+    expect(Object.keys(g.res)).toEqual(["photon", "opsin"]);
+    expect(V2.edges.every((e) => !e.toll)).toBe(true);
+    g.at = "2";
+    g.move("D1");
+    expect(g.ward()).toBe(false);
+    expect(g.pending).toEqual({
+      kind: "decision",
+      candidates: ["Σ"],
+      target: 6,
+    });
+  });
+
+  it("spends photon on reels and opsin on dice", () => {
+    const g = new Game(seq(0.99, 0.99, 0.99, 0, 0, 0), V2);
+    g.move("2"); // FFF
+    expect(g.respin(0)).toBe(true);
+    expect(g.res.photon).toBe(0);
+    expect(g.respin(1)).toBe(false);
+    g.accept(); // TFF → F, +1 photon
+    expect(g.f).toBe(1);
+    g.move("D1");
+    const r = g.roll("Σ", 1)!; // 1+1+1 vs 6
+    expect(r.survived).toBe(false);
+    expect(g.res.opsin).toBe(0);
+    expect(g.alive["Σ"]).toBe(false);
+  });
+
+  it("opens gates on critical mass alone and pays a boon for survival", () => {
+    const g = new Game(seq(0.99), V2);
+    g.at = "1";
+    g.t = 4;
+    expect(g.moveInfo("G1")).toEqual({ ok: true, ticks: 2, cost: {} });
+    g.at = "2";
+    g.move("D1");
+    expect(g.roll("Σ", 0)!.survived).toBe(true);
+    expect(g.res).toEqual({ photon: 3, opsin: 3 });
+  });
+
+  it("needs every major alive for X3", () => {
+    const g = new Game(seq(0), V2);
+    g.at = "D3";
+    g.t = 6;
+    g.f = 6;
+    g.res = { photon: 3, opsin: 3 };
+    g.alive["Φ"] = false;
+    expect(g.moveInfo("X3").reason).toMatch(/Φ alive/);
+    g.alive["Φ"] = true;
+    expect(g.move("X3").ok).toBe(true);
+    expect(g.done).toBe("X3");
+  });
+});
