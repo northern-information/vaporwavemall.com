@@ -8,6 +8,28 @@ interface NodeBase {
   id: string;
   x: number;
   y: number;
+  /** Display name. The id is used where there is none. */
+  name?: string;
+  /** Short mark drawn inside the node. */
+  glyph?: string;
+}
+
+/** The words and marks a ruleset uses for the things every ruleset has. */
+export interface Lexicon {
+  tick: string; // unit suffix, as in "+1t"
+  ticks: string; // heading for the tick count
+  T: string; // mark for a true outcome
+  F: string;
+  tName: string;
+  fName: string;
+  linger: string;
+}
+
+export interface MajorDef {
+  id: string;
+  glyph?: string;
+  name?: string;
+  note: string;
 }
 export interface EventNode extends NodeBase {
   kind: "event";
@@ -49,7 +71,8 @@ export interface Ruleset {
   viewBox: string;
   portrait: boolean;
   resources: string[];
-  majors: { id: string; note: string }[];
+  lex: Lexicon;
+  majors: MajorDef[];
   nodes: MapNode[];
   edges: Edge[];
   start: Cost;
@@ -59,6 +82,8 @@ export interface Ruleset {
   bend: { res: string; max: number };
   /** Skip a 2d6 entirely. */
   ward: { res: string; cost: number } | null;
+  /** What an event pays when all three reels agree. Otherwise it pays 1. */
+  triple: number;
   /** Paid out when a staked major survives. */
   boon: Cost;
   /** Majors with passive effects while alive. */
@@ -78,6 +103,16 @@ const ev = (
   p: number,
   charges = 3,
 ): EventNode => ({ kind: "event", id, x, y, res, p, charges });
+
+const PLAIN: Lexicon = {
+  tick: "t",
+  ticks: "t",
+  T: "T",
+  F: "F",
+  tName: "T",
+  fName: "F",
+  linger: "linger",
+};
 
 // ---------- v1 ----------
 
@@ -119,6 +154,7 @@ export const V1: Ruleset = {
   viewBox: "0 0 960 640",
   portrait: false,
   resources: ["a", "b", "c"],
+  lex: PLAIN,
   majors: [
     { id: "Σ", note: "alive: every toll costs 1 less. holds G1–8." },
     { id: "Λ", note: "alive: +1 to every 2d6." },
@@ -218,6 +254,7 @@ export const V1: Ruleset = {
   respin: { res: "a", cost: 1 },
   bend: { res: "b", max: 3 },
   ward: { res: "c", cost: 3 },
+  triple: 3,
   boon: { a: 1, b: 1, c: 1 },
   tollDiscount: "Σ",
   rollBonus: "Λ",
@@ -233,6 +270,11 @@ export const V1: Ruleset = {
 // ---------- v2 ----------
 // The same map, turned 90° counter-clockwise, with most of the rules removed:
 // two resources, two levers, three majors, no tolls, no wards, no passives.
+//
+// Balance notes. Keys are cross-wired against the map: the T-leaning nodes
+// mostly pay photon but X1 (the T terminal) wants opsin, and the F-leaning
+// side is opsin-rich but X2 wants photon. So the key is always a detour, and
+// it competes with the lever that resource also pays for.
 
 const V2_RES: Record<string, string> = {
   "0": "cycle",
@@ -247,10 +289,13 @@ const V2_RES: Record<string, string> = {
   "9": "opsin",
 };
 const V2_STAKE: Record<string, string> = { D1: "Σ", D2: "Φ", D3: "Ω" };
-const V2_KEY: Record<string, Cost> = {
-  X1: { photon: 4 },
-  X2: { opsin: 4 },
-  X3: { photon: 3, opsin: 3 },
+const V2_TERMINAL: Record<
+  string,
+  Pick<TerminalNode, "needT" | "needF" | "key">
+> = {
+  X1: { needT: 10, needF: 0, key: { opsin: 5 } },
+  X2: { needT: 0, needF: 8, key: { photon: 5 } },
+  X3: { needT: 7, needF: 7, key: { photon: 6, opsin: 6 } },
 };
 
 export const V2: Ruleset = {
@@ -258,6 +303,7 @@ export const V2: Ruleset = {
   viewBox: "40 0 560 960",
   portrait: true,
   resources: ["photon", "opsin"],
+  lex: PLAIN,
   majors: [
     { id: "Σ", note: "holds G1–8." },
     { id: "Φ", note: "holds 6–D3." },
@@ -276,7 +322,7 @@ export const V2: Ruleset = {
         return {
           ...n,
           ...at,
-          key: V2_KEY[n.id],
+          ...V2_TERMINAL[n.id],
           alive: n.id === "X3" ? ["Σ", "Φ", "Ω"] : [],
         };
     }
@@ -286,17 +332,77 @@ export const V2: Ruleset = {
   respin: { res: "photon", cost: 1 },
   bend: { res: "opsin", max: 3 },
   ward: null,
+  triple: 2,
   boon: { photon: 2, opsin: 2 },
   rules: [
     "choose routes upward. arrive at a terminal: X1, X2 or X3. fewer ticks (t) is better.",
-    "○ events resolve on three reels. majority decides T or F. each pays 1 of the node's resource, 3 on a triple. gates and terminals need enough T or F. lingering for another event costs 1t.",
+    "○ events resolve on three reels. majority decides T or F. each pays 1 of the node's resource, 2 when all three agree. gates and terminals need enough T or F. lingering for another event costs 1t.",
     "◇ entering a decision stakes its major on 2d6. roll under the target and the major is dead. this is not undone. survive and it pays 2 of each.",
-    "<b>photon</b> re-spins one reel. <b>opsin</b> bends a 2d6 by ±1 each, up to ±3. terminals take a key in one or both.",
+    "<b>photon</b> re-spins one reel. <b>opsin</b> bends a 2d6 by ±1 each, up to ±3. terminals take a key, and it is never the resource their own route pays most.",
   ],
 };
 
-export const RULESETS: Record<number, Ruleset> = { 1: V1, 2: V2 };
-export const LATEST = 2;
+// ---------- v3 ----------
+// v2's rules exactly, renamed after the eye and what it does with light.
+//
+// ☉ lux and ☾ umbra are the two outcomes. A move is a saccade, the jump the
+// eye makes between fixations. The three majors are structures light passes:
+// the iris (an aperture), the optic chiasm (named for the letter χ, where the
+// two nerves cross), and the pineal, the light-sensing gland long called the
+// third eye. Gates are the pupil's two reflexes. Terminals are places on the
+// retina: the fovea sees sharpest, a scotoma is a blind spot, and the Purkinje
+// shift is the eye at dusk, between its day and night vision.
+
+const V3_NAMES: Record<string, { name: string; glyph?: string }> = {
+  "0": { name: "retina" },
+  D1: { name: "iris", glyph: "◎" },
+  D2: { name: "chiasm", glyph: "χ" },
+  D3: { name: "pineal", glyph: "△" },
+  G1: { name: "miosis", glyph: "•" },
+  G2: { name: "mydriasis", glyph: "○" },
+  X1: { name: "fovea", glyph: "⊙" },
+  X2: { name: "scotoma", glyph: "●" },
+  X3: { name: "purkinje", glyph: "◐" },
+};
+
+export const V3: Ruleset = {
+  ...V2,
+  version: 3,
+  lex: {
+    tick: "s",
+    ticks: "saccades",
+    T: "☉",
+    F: "☾",
+    tName: "lux",
+    fName: "umbra",
+    linger: "fixate",
+  },
+  majors: [
+    { id: "Σ", glyph: "◎", name: "iris", note: "holds miosis–8 open." },
+    {
+      id: "Φ",
+      glyph: "χ",
+      name: "chiasm",
+      note: "holds the crossing, 6–pineal.",
+    },
+    {
+      id: "Ω",
+      glyph: "△",
+      name: "pineal",
+      note: "the third eye. scotoma wants it dead.",
+    },
+  ],
+  nodes: V2.nodes.map((n) => ({ ...n, ...V3_NAMES[n.id] })),
+  rules: [
+    "choose routes upward. each move is a saccade. arrive at the fovea, the scotoma or purkinje in as few as you can.",
+    "○ events turn three reels. the majority is ☉ lux or ☾ umbra. each pays 1 of the node's resource, 2 when all three agree. gates and terminals need enough lux or umbra. fixating for another event costs 1 saccade.",
+    "◇ entering a decision puts its major under 2d6. roll under the target and the major is dead. this is not undone. survive and it pays 2 of each.",
+    "<b>photon</b> re-spins one reel. <b>opsin</b> bends a 2d6 by ±1 each, up to ±3. terminals take a key, and it is never the resource their own route pays most.",
+  ],
+};
+
+export const RULESETS: Record<number, Ruleset> = { 1: V1, 2: V2, 3: V3 };
+export const LATEST = 3;
 
 // ---------- helpers ----------
 
@@ -331,6 +437,7 @@ export type Pending =
 
 export interface EventResult {
   outcome: boolean;
+  triple: boolean;
   res: string;
   amount: number;
 }
@@ -382,6 +489,16 @@ export class Game {
     );
   }
 
+  /** Display name of a node. */
+  label(id: string): string {
+    return this.node(id).name ?? id;
+  }
+
+  /** Display name of a major. */
+  major(id: string): string {
+    return this.rules.majors.find((m) => m.id === id)?.name ?? id;
+  }
+
   get aliveCount(): number {
     return this.rules.majors.filter((m) => this.alive[m.id]).length;
   }
@@ -425,12 +542,15 @@ export class Game {
       ticks: 0,
       cost: {},
     });
+    const lex = this.rules.lex;
     if (this.done) return no("the run is over");
     if (this.pending) return no("something is unresolved here");
     const edge = this.edgeBetween(this.at, to);
     if (!edge) return no("not adjacent");
     if (edge.heldBy && !this.alive[edge.heldBy])
-      return no(`${edge.heldBy} held this. ${edge.heldBy} is dead`);
+      return no(
+        `${this.major(edge.heldBy)} held this. ${this.major(edge.heldBy)} is dead`,
+      );
 
     const dest = this.node(to);
     const cost: Cost = { ...this.toll(edge) };
@@ -439,17 +559,17 @@ export class Game {
       dest.kind === "terminal"
     ) {
       if (this.t < dest.needT)
-        return no(`needs T≥${dest.needT} (have ${this.t})`);
+        return no(`needs ${lex.T}≥${dest.needT} (have ${this.t})`);
       if (this.f < dest.needF)
-        return no(`needs F≥${dest.needF} (have ${this.f})`);
+        return no(`needs ${lex.F}≥${dest.needF} (have ${this.f})`);
       for (const [r, v] of Object.entries(dest.key))
         cost[r] = (cost[r] ?? 0) + v;
     }
     if (dest.kind === "terminal") {
       for (const m of dest.alive)
-        if (!this.alive[m]) return no(`needs ${m} alive`);
+        if (!this.alive[m]) return no(`needs ${this.major(m)} alive`);
       for (const m of dest.dead)
-        if (this.alive[m]) return no(`needs ${m} dead`);
+        if (this.alive[m]) return no(`needs ${this.major(m)} dead`);
     }
     if (!this.canPay(cost))
       return {
@@ -467,7 +587,9 @@ export class Game {
     this.pay(info.cost);
     this.ticks += info.ticks;
     const paid = formatCost(info.cost);
-    this.say(`→ ${to}  +${info.ticks}t${paid ? `  −${paid}` : ""}`);
+    this.say(
+      `→ ${this.label(to)}  +${info.ticks}${this.rules.lex.tick}${paid ? `  −${paid}` : ""}`,
+    );
     this.at = to;
 
     const n = this.node(to);
@@ -478,7 +600,7 @@ export class Game {
         const candidates = n.stakes.filter((m) => this.alive[m]);
         if (candidates.length === 0) {
           this.resolved.add(n.id);
-          this.say(`${n.id}: nothing left to stake`);
+          this.say(`${this.label(n.id)}: nothing left to stake`);
         } else {
           this.pending = { kind: "decision", candidates, target: n.target };
         }
@@ -486,12 +608,12 @@ export class Game {
     } else if (n.kind === "gate") {
       if (!this.opened.has(n.id)) {
         this.opened.add(n.id);
-        this.say(`${n.id} opens`);
+        this.say(`${this.label(n.id)} opens`);
       }
     } else {
       this.done = n.id;
       this.say(
-        `${n.id} reached. ${this.ticks}t. ${this.aliveCount}/${this.rules.majors.length} alive`,
+        `${this.label(n.id)} reached. ${this.ticks}${this.rules.lex.tick}. ${this.aliveCount}/${this.rules.majors.length} alive`,
       );
     }
     return info;
@@ -537,26 +659,38 @@ export class Game {
     return true;
   }
 
-  accept(): EventResult | null {
+  /** What accepting the pending event would give. */
+  peek(): EventResult | null {
     const p = this.pending;
     if (p?.kind !== "event") return null;
-    const n = this.node(this.at) as EventNode;
     const trues = p.reels.filter(Boolean).length;
-    const outcome = trues >= 2;
-    const res = this.eventRes(n);
-    const amount =
-      (trues === 3 || trues === 0 ? 3 : 1) +
-      (this.has(this.rules.payoutBonus) ? 1 : 0);
-    if (outcome) this.t++;
+    const triple = trues === 3 || trues === 0;
+    return {
+      outcome: trues >= 2,
+      triple,
+      res: this.eventRes(this.node(this.at) as EventNode),
+      amount:
+        (triple ? this.rules.triple : 1) +
+        (this.has(this.rules.payoutBonus) ? 1 : 0),
+    };
+  }
+
+  accept(): EventResult | null {
+    const p = this.pending;
+    const r = this.peek();
+    if (p?.kind !== "event" || !r) return null;
+    const n = this.node(this.at) as EventNode;
+    const { T, F } = this.rules.lex;
+    if (r.outcome) this.t++;
     else this.f++;
-    this.res[res] += amount;
+    this.res[r.res] += r.amount;
     this.charges[n.id]--;
     if (n.res === "cycle") this.cycle++;
     this.pending = null;
     this.say(
-      `${n.id}: ${p.reels.map((r) => (r ? "T" : "F")).join("")} → ${outcome ? "T" : "F"}  +${formatCost({ [res]: amount })}`,
+      `${this.label(n.id)}: ${p.reels.map((x) => (x ? T : F)).join("")} → ${r.outcome ? T : F}  +${formatCost({ [r.res]: r.amount })}`,
     );
-    return { outcome, res, amount };
+    return r;
   }
 
   /** Total modifier a roll would get for a given bend. */
@@ -581,11 +715,13 @@ export class Game {
     else this.alive[stake] = false;
     this.resolved.add(this.at);
     this.pending = null;
+    const who = this.major(stake);
+    const here = this.label(this.at);
     this.say(
-      `${this.at}: ${stake} staked. ${dice[0]}+${dice[1]}${mod ? (mod > 0 ? `+${mod}` : mod) : ""}=${total} vs ${p.target}. ` +
+      `${here === who ? "" : `${here}: `}${who} staked. ${dice[0]}+${dice[1]}${mod ? (mod > 0 ? `+${mod}` : mod) : ""}=${total} vs ${p.target}. ` +
         (survived
-          ? `${stake} lives. +${formatCost(this.rules.boon)}`
-          : `${stake} is dead`),
+          ? `${who} lives. +${formatCost(this.rules.boon)}`
+          : `${who} is dead`),
     );
     return { stake, dice, mod, total, target: p.target, survived };
   }
@@ -599,7 +735,7 @@ export class Game {
     this.resolved.add(this.at);
     this.pending = null;
     this.say(
-      `${this.at}: warded. −${formatCost({ [w.res]: w.cost })}. no one is staked`,
+      `${this.label(this.at)}: warded. −${formatCost({ [w.res]: w.cost })}. no one is staked`,
     );
     return true;
   }

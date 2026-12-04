@@ -1,25 +1,25 @@
 import {
+  Cost,
   Edge,
   Game,
   LATEST,
   MapNode,
   RULESETS,
   RollResult,
-  formatCost,
   odds,
 } from "./lib/3y3r1e-engine.js";
 
-// ?v=1 plays the preserved first iteration. No parameter plays the latest.
+// ?v=N plays a preserved iteration. No parameter plays the latest.
 const asked = Number(new URLSearchParams(location.search).get("v"));
 const rules = RULESETS[asked] ?? RULESETS[LATEST];
-const MAJORS = rules.majors;
-const NODES = rules.nodes;
-const EDGES = rules.edges;
+const { lex, majors: MAJORS, nodes: NODES, edges: EDGES } = rules;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const BEST_KEY = `3y3r1e-best-v${rules.version}`;
 const DICE = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+const REEL_H = 72; // px, matches .ey-sym height
 const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stacked = window.matchMedia("(max-width: 900px)");
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const svg = document.getElementById("ey-map") as unknown as SVGSVGElement;
@@ -27,13 +27,19 @@ const actionEl = $("ey-action");
 const inspectEl = $("ey-inspect");
 const logEl = $("ey-log");
 const majorsEl = $("ey-majors");
+const toastEl = $("ey-toast");
+
+type Tone = "good" | "bad";
 
 let game = new Game(rules);
 let busy = false;
+let spinning = false;
 let hover: string | null = null;
 let stake: string | null = null;
 let bend = 0;
 let lastRoll: RollResult | null = null;
+let newBest = false;
+let shown: Record<string, number> = {};
 
 const nodeEls = new Map<string, SVGGElement>();
 const subEls = new Map<string, SVGTextElement>();
@@ -53,14 +59,36 @@ const el = <K extends keyof SVGElementTagNameMap>(
   return e;
 };
 
+// ---------- words ----------
+
 const node = (id: string) => game.node(id);
 const edgeBetween = (a: string, b: string) => game.edgeBetween(a, b);
-const cost1 = (res: string, n: number) =>
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+const sym = (v: boolean) => (v ? lex.T : lex.F);
+const nodeName = (id: string) => game.label(id);
+const majorMark = (id: string) => MAJORS.find((m) => m.id === id)?.glyph ?? id;
+const majorName = (id: string) => game.major(id);
+const resClass = (res: string) => `ey-r${rules.resources.indexOf(res)}`;
+const amount = (res: string, n: number) =>
   res.length === 1 ? `${n}${res}` : `${n} ${res}`;
+/** A cost with each resource in its own colour. */
+const costHtml = (cost: Cost) =>
+  Object.entries(cost)
+    .filter(([, v]) => v > 0)
+    .map(([r, v]) => `<span class="${resClass(r)}">${amount(r, v)}</span>`)
+    .join(" ");
+const costText = (cost: Cost) =>
+  Object.entries(cost)
+    .filter(([, v]) => v > 0)
+    .map(([r, v]) => amount(r, v))
+    .join(" ");
 const allAlive =
   MAJORS.length === 5 ? "all five alive" : `all ${MAJORS.length} alive`;
 
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+const needs = (n: { needT: number; needF: number }) =>
+  [n.needT ? `${lex.T}≥${n.needT}` : "", n.needF ? `${lex.F}≥${n.needF}` : ""]
+    .filter(Boolean)
+    .join(" ");
 
 // ---------- map ----------
 
@@ -90,33 +118,36 @@ const buildMap = () => {
   for (const n of NODES) {
     const g = el(
       "g",
-      {
-        class: `ey-node ey-${n.kind}`,
-        transform: `translate(${n.x} ${n.y})`,
-        tabindex: 0,
-        role: "button",
-      },
+      { transform: `translate(${n.x} ${n.y})`, tabindex: 0, role: "button" },
       nodesG,
     );
-    if (n.kind === "event") el("circle", { r: 18 }, g);
+    // The shape sits in its own group so it can pulse without moving the node.
+    const shape = el("g", { class: "ey-shape" }, g);
+    if (n.kind === "event") el("circle", { r: 18 }, shape);
     else if (n.kind === "decision")
-      el("polygon", { points: "0,-24 24,0 0,24 -24,0" }, g);
-    else el("rect", { x: -19, y: -19, width: 38, height: 38 }, g);
+      el("polygon", { points: "0,-24 24,0 0,24 -24,0" }, shape);
+    else el("rect", { x: -19, y: -19, width: 38, height: 38 }, shape);
     if (n.kind === "terminal")
       el(
         "rect",
         { x: -13, y: -13, width: 26, height: 26, class: "ey-inner" },
-        g,
+        shape,
       );
-    el("text", { y: 5, class: "ey-node-id" }, g).textContent = n.id;
+    el(
+      "text",
+      { y: n.glyph ? 6 : 5, class: `ey-node-id${n.glyph ? " ey-glyph" : ""}` },
+      shape,
+    ).textContent = n.glyph ?? n.id;
+    if (n.name)
+      el("text", { y: -30, class: "ey-node-name" }, g).textContent = n.name;
     subEls.set(n.id, el("text", { y: 40, class: "ey-node-sub" }, g));
     if (n.kind === "terminal")
       el("text", { y: 56, class: "ey-node-sub" }, g).textContent =
         n.alive.length === MAJORS.length
           ? "all alive"
           : [
-              ...n.alive.map((m) => `${m} alive`),
-              ...n.dead.map((m) => `${m} dead`),
+              ...n.alive.map((m) => `${majorMark(m)} alive`),
+              ...n.dead.map((m) => `${majorMark(m)} dead`),
             ].join(" ");
 
     g.addEventListener("click", () => tryMove(n.id));
@@ -138,42 +169,38 @@ const buildMap = () => {
   }
 };
 
-const needs = (n: { needT: number; needF: number }) =>
-  [n.needT ? `T≥${n.needT}` : "", n.needF ? `F≥${n.needF}` : ""]
-    .filter(Boolean)
-    .join(" ");
-
 const subLabel = (n: MapNode): string => {
   switch (n.kind) {
     case "event": {
       const left = game.charges[n.id];
-      return `${game.eventRes(n)} ${pct(n.p)} ×${left === Infinity ? "∞" : left}`;
+      return `${game.eventRes(n)} ${lex.T}${pct(n.p)} ×${left === Infinity ? "∞" : left}`;
     }
     case "decision":
       return game.resolved.has(n.id)
         ? "spent"
-        : `${n.stakes.join("/")} ≥${n.target}`;
+        : `${n.stakes.map(majorMark).join("/")} ≥${n.target}`;
     case "gate":
       return game.opened.has(n.id)
         ? "open"
-        : `${needs(n)} ${formatCost(n.key)}`.trim();
+        : `${needs(n)} ${costText(n.key)}`.trim();
     case "terminal":
-      return `${needs(n)} ${formatCost(n.key)}`;
+      return `${needs(n)} ${costText(n.key)}`;
   }
 };
 
 const renderMap = () => {
   for (const [e, { line, label }] of edgeEls) {
     const closed = !!e.heldBy && !game.alive[e.heldBy];
-    const touches = e.a === game.at || e.b === game.at;
+    const other = e.a === game.at ? e.b : e.b === game.at ? e.a : null;
+    const open = !!other && game.moveInfo(other).ok;
     line.setAttribute(
       "class",
-      `ey-edge${e.heldBy ? " ey-held" : ""}${closed ? " ey-closed" : ""}${touches && !closed ? " ey-near" : ""}`,
+      `ey-edge${e.heldBy ? " ey-held" : ""}${closed ? " ey-closed" : ""}${open ? " ey-near" : ""}`,
     );
-    const toll = formatCost(game.toll(e));
+    const toll = costText(game.toll(e));
     label.textContent = closed
       ? "×"
-      : `${e.ticks}${toll ? `·${toll}` : ""}${e.heldBy ? `·${e.heldBy}` : ""}`;
+      : `${e.ticks}${toll ? `·${toll}` : ""}${e.heldBy ? `·${majorMark(e.heldBy)}` : ""}`;
   }
   for (const n of NODES) {
     const g = nodeEls.get(n.id)!;
@@ -187,33 +214,48 @@ const renderMap = () => {
       [
         "ey-node",
         `ey-${n.kind}`,
+        n.kind === "event" && n.res !== "cycle" ? resClass(n.res) : "",
         n.id === game.at ? "ey-here" : "",
         info.ok ? "ey-go" : "",
         adjacent && !info.ok ? "ey-blocked" : "",
         spent ? "ey-spent" : "",
+        n.kind === "gate" && game.opened.has(n.id) ? "ey-open" : "",
       ].join(" "),
     );
-    g.setAttribute("aria-label", `${n.id} ${subLabel(n)}`);
+    g.setAttribute("aria-label", `${nodeName(n.id)} ${subLabel(n)}`);
     subEls.get(n.id)!.textContent = subLabel(n);
   }
 };
 
 // ---------- panels ----------
 
+/** A HUD cell that flashes when its number moved since the last render. */
+const cell = (key: string, label: string, value: number, cls = "") => {
+  const was = shown[key];
+  shown[key] = value;
+  const moved =
+    was === undefined || was === value ? "" : value > was ? "ey-up" : "ey-down";
+  const delta =
+    moved && was !== undefined
+      ? `<i class="ey-delta">${value > was ? "+" : "−"}${Math.abs(value - was)}</i>`
+      : "";
+  return `<div class="${cls} ${moved}"><span class="ey-k">${label}</span><span class="ey-v">${value}</span>${delta}</div>`;
+};
+
 const renderHud = () => {
-  $("ey-ticks").textContent = String(game.ticks);
-  $("ey-t").textContent = String(game.t);
-  $("ey-f").textContent = String(game.f);
+  const named = (name: string, mark: string) =>
+    name === mark ? name : `${name} ${mark}`;
+  $("ey-hud").innerHTML =
+    cell("ticks", lex.ticks, game.ticks) +
+    cell("t", named(lex.tName, lex.T), game.t, "ey-t") +
+    cell("f", named(lex.fName, lex.F), game.f, "ey-f");
   $("ey-res").innerHTML = rules.resources
-    .map(
-      (r) =>
-        `<div><span class="ey-k">${r}</span><span>${game.res[r]}</span></div>`,
-    )
+    .map((r) => cell(`res:${r}`, r, game.res[r], resClass(r)))
     .join("");
-  majorsEl.innerHTML = MAJORS.map(
-    (m) =>
-      `<li class="${game.alive[m.id] ? "" : "ey-dead"}"><b>${m.id}</b> <span>${game.alive[m.id] ? m.note : "dead."}</span></li>`,
-  ).join("");
+  majorsEl.innerHTML = MAJORS.map((m) => {
+    const head = m.name ? `${m.glyph ?? ""} ${m.name}` : m.id;
+    return `<li class="${game.alive[m.id] ? "" : "ey-dead"}"><b>${head}</b> <span>${game.alive[m.id] ? m.note : "dead."}</span></li>`;
+  }).join("");
   logEl.innerHTML = game.log
     .slice(-7)
     .reverse()
@@ -224,6 +266,9 @@ const renderHud = () => {
 const btn = (act: string, label: string, disabled = false, cls = "") =>
   `<button class="ey-btn ${cls}" data-act="${act}"${disabled ? " disabled" : ""}>${label}</button>`;
 
+const big = (text: string, tone: string) =>
+  `<p class="ey-big ${tone}">${text}</p>`;
+
 const readBest = (): Record<string, number> => {
   try {
     return JSON.parse(localStorage.getItem(BEST_KEY) ?? "{}");
@@ -232,70 +277,119 @@ const readBest = (): Record<string, number> => {
   }
 };
 
+/** What a roll's outcome did to the map, in words. */
+const consequences = (r: RollResult): string[] => {
+  const out: string[] = [];
+  const terminals = NODES.filter((n) => n.kind === "terminal");
+  if (!r.survived) {
+    for (const e of EDGES)
+      if (e.heldBy === r.stake)
+        out.push(`${nodeName(e.a)}–${nodeName(e.b)} closes.`);
+    for (const t of terminals) {
+      if (t.alive.includes(r.stake)) out.push(`${nodeName(t.id)} is lost.`);
+      if (t.dead.includes(r.stake))
+        out.push(`${nodeName(t.id)} will admit you.`);
+    }
+  } else {
+    for (const t of terminals)
+      if (t.dead.includes(r.stake)) out.push(`${nodeName(t.id)} is lost.`);
+  }
+  return out;
+};
+
+const reelHtml = (v: boolean) =>
+  `<span class="ey-sym ${v ? "ey-t" : "ey-f"}">${sym(v)}</span>`;
+
 const renderAction = () => {
   const p = game.pending;
   let html = "";
 
   if (lastRoll) {
     const r = lastRoll;
+    const who = majorName(r.stake).toUpperCase();
     const mod = r.mod ? (r.mod > 0 ? ` +${r.mod}` : ` −${-r.mod}`) : "";
     html = `
       <div class="ey-dice">${DICE[r.dice[0] - 1]}${DICE[r.dice[1] - 1]}</div>
       <p>${r.dice[0]} + ${r.dice[1]}${mod} = <b>${r.total}</b> against ${r.target}</p>
-      <p class="${r.survived ? "" : "ey-verdict"}">${r.survived ? `${r.stake} lives. +${formatCost(rules.boon)}` : `${r.stake} is dead.`}</p>
+      ${big(r.survived ? `${who} LIVES` : `${who} IS DEAD`, r.survived ? "ey-good" : "ey-bad")}
+      ${r.survived ? `<p>+${costHtml(rules.boon)}</p>` : ""}
+      ${consequences(r)
+        .map((c) => `<p class="ey-dim">${c}</p>`)
+        .join("")}
       ${btn("continue", "continue", false, "ey-primary")}`;
   } else if (game.done) {
     const best = readBest();
     html = `
-      <h2>${game.done}</h2>
-      <p>${game.ticks}t &nbsp;·&nbsp; ${game.aliveCount}/${MAJORS.length} alive &nbsp;·&nbsp; T${game.t} F${game.f}</p>
-      <p class="ey-dim">best: ${["X1", "X2", "X3"].map((x) => `${x} ${best[x] ?? "–"}`).join(" &nbsp; ")}</p>
+      ${big(nodeName(game.done).toUpperCase(), "ey-good ey-arrive")}
+      <p><b>${game.ticks}</b> ${lex.ticks} &nbsp;·&nbsp; ${game.aliveCount}/${MAJORS.length} alive &nbsp;·&nbsp; <span class="ey-t">${lex.T}${game.t}</span> <span class="ey-f">${lex.F}${game.f}</span></p>
+      ${newBest ? `<p class="ey-best">NEW BEST</p>` : ""}
+      <p class="ey-dim">best: ${NODES.filter((n) => n.kind === "terminal")
+        .map((n) => `${nodeName(n.id)} ${best[n.id] ?? "–"}`)
+        .join(" &nbsp; ")}</p>
       ${btn("restart", "again", false, "ey-primary")}`;
   } else if (p?.kind === "event") {
-    const canRespin = game.canRespin();
-    const price = cost1(rules.respin.res, rules.respin.cost);
+    const canRespin = game.canRespin() && !spinning;
+    const price = amount(rules.respin.res, rules.respin.cost);
+    const r = game.peek()!;
+    const name = r.outcome ? lex.tName : lex.fName;
+    const mark = name === sym(r.outcome) ? "" : ` ${sym(r.outcome)}`;
     html = `
       <div class="ey-reels">${p.reels
         .map(
-          (r, i) =>
-            `<button class="ey-reel" data-act="respin" data-i="${i}"${canRespin ? "" : " disabled"} aria-label="reel ${i + 1}: ${r ? "T" : "F"}. re-spin for ${price}">${r ? "T" : "F"}</button>`,
+          (v, i) =>
+            `<button class="ey-reel" data-act="respin" data-i="${i}"${canRespin ? "" : " disabled"} aria-label="reel ${i + 1}: ${v ? lex.tName : lex.fName}. re-spin for ${price}"><span class="ey-strip">${reelHtml(v)}</span></button>`,
         )
         .join("")}</div>
-      <p class="ey-dim">press a reel to re-spin it (${price})</p>
-      ${btn("accept", "accept", false, "ey-primary")}`;
+      ${
+        spinning
+          ? `<p class="ey-big ey-wait">&nbsp;</p><p>&nbsp;</p>`
+          : `${big(`${r.triple ? "TRIPLE " : ""}${name.toUpperCase()}${mark}`, `${r.outcome ? "ey-t" : "ey-f"}${r.triple ? " ey-triple" : ""}`)}
+             <p>+<span class="${resClass(r.res)}">${amount(r.res, r.amount)}</span></p>`
+      }
+      <div class="ey-row">
+        ${btn("accept", "take", spinning, "ey-primary")}
+        <span class="ey-dim">or press a reel to re-spin it (<span class="${resClass(rules.respin.res)}">${price}</span>)</span>
+      </div>`;
   } else if (p?.kind === "decision") {
     if (!stake || !p.candidates.includes(stake)) stake = p.candidates[0];
     const maxBend = Math.min(rules.bend.max, game.res[rules.bend.res]);
+    bend = Math.max(-maxBend, Math.min(maxBend, bend));
     const bonus = rules.rollBonus;
     const ward = rules.ward;
-    bend = Math.max(-maxBend, Math.min(maxBend, bend));
     const chance = odds(p.target, game.rollMod(bend));
+    const who = majorName(stake);
     html = `
-      <h2>${game.at}: ${p.candidates.length > 1 ? "one of these stands" : `${stake} stands`} under the dice</h2>
+      <h2>${nodeName(game.at)}: ${p.candidates.length > 1 ? "one of these stands" : `${who} stands`} under the dice</h2>
       ${
         p.candidates.length > 1
           ? `<div class="ey-stakes">${p.candidates
               .map((m) =>
-                btn(`stake:${m}`, m, false, m === stake ? "ey-on" : ""),
+                btn(
+                  `stake:${m}`,
+                  majorMark(m),
+                  false,
+                  m === stake ? "ey-on" : "",
+                ),
               )
               .join("")}</div>`
           : ""
       }
-      <p>2d6${bonus && game.alive[bonus] ? ` +1 (${bonus})` : ""} ≥ ${p.target} or ${stake} is dead.</p>
+      <p>2d6${bonus && game.alive[bonus] ? ` +1 (${majorMark(bonus)})` : ""} ≥ ${p.target} or ${who} is <span class="ey-dire">dead</span>.</p>
       <div class="ey-bend">
         ${btn("bend:-1", "−", bend <= -maxBend)}
-        <span>bend ${bend > 0 ? "+" : ""}${bend} &nbsp;(${cost1(rules.bend.res, Math.abs(bend))})</span>
+        <span>bend ${bend > 0 ? "+" : ""}${bend} &nbsp;(<span class="${resClass(rules.bend.res)}">${amount(rules.bend.res, Math.abs(bend))}</span>)</span>
         ${btn("bend:1", "+", bend >= maxBend)}
       </div>
-      <p>${stake} survives: <b>${pct(chance)}</b></p>
+      <div class="ey-odds"><i style="width:${pct(chance)}"></i></div>
+      <p>${who} survives: <b>${pct(chance)}</b></p>
       <div class="ey-row">
-        ${btn("roll", "roll 2d6", false, "ey-primary")}
-        ${ward ? btn("ward", `ward (${cost1(ward.res, ward.cost)})`, game.res[ward.res] < ward.cost) : ""}
+        ${btn("roll", "roll 2d6", false, "ey-primary ey-danger")}
+        ${ward ? btn("ward", `ward (${amount(ward.res, ward.cost)})`, game.res[ward.res] < ward.cost) : ""}
       </div>`;
   } else {
-    const n = node(game.at);
-    html = `<h2>at ${n.id}</h2><p class="ey-dim">choose a route on the map.</p>`;
-    if (game.canLinger()) html += btn("linger", "linger: another event (+1t)");
+    html = `<h2>at ${nodeName(game.at)}</h2><p class="ey-dim">choose a route on the map. bright nodes are open to you.</p>`;
+    if (game.canLinger())
+      html += btn("linger", `${lex.linger}: another event (+1${lex.tick})`);
   }
   actionEl.innerHTML = html;
 };
@@ -303,35 +397,37 @@ const renderAction = () => {
 const describe = (n: MapNode): string => {
   switch (n.kind) {
     case "event":
-      return `event. each reel is T ${pct(n.p)} of the time. pays ${n.res === "cycle" ? `${rules.resources.join(", ")} in turn` : n.res}. ${game.charges[n.id] === Infinity ? "never runs out" : `${game.charges[n.id]} left`}.`;
+      return `event. each reel is ${lex.T} ${pct(n.p)} of the time. pays ${n.res === "cycle" ? `${rules.resources.join(", ")} in turn` : n.res}. ${game.charges[n.id] === Infinity ? "never runs out" : `${game.charges[n.id]} left`}.`;
     case "decision":
       return game.resolved.has(n.id)
         ? "decision. spent."
-        : `decision. stake ${n.stakes.join(" or ")} on 2d6 ≥ ${n.target} (${pct(odds(n.target, game.rollMod(0)))} unbent).`;
-    case "gate":
+        : `decision. stake ${n.stakes.map(majorName).join(" or ")} on 2d6 ≥ ${n.target} (${pct(odds(n.target, game.rollMod(0)))} unbent).`;
+    case "gate": {
+      const key = costText(n.key);
       return game.opened.has(n.id)
         ? "gate. open."
-        : `gate. needs ${needs(n)}.${formatCost(n.key) ? ` key ${formatCost(n.key)}.` : ""} stays open.`;
+        : `gate. needs ${needs(n)}.${key ? ` key ${key}.` : ""} stays open.`;
+    }
     case "terminal":
       return `terminal. needs ${[
         needs(n),
         ...(n.alive.length === MAJORS.length
           ? [allAlive]
-          : n.alive.map((m) => `${m} alive`)),
-        ...n.dead.map((m) => `${m} dead`),
-      ].join(", ")}. key ${formatCost(n.key)}.`;
+          : n.alive.map((m) => `${majorName(m)} alive`)),
+        ...n.dead.map((m) => `${majorName(m)} dead`),
+      ].join(", ")}. key ${costText(n.key)}.`;
   }
 };
 
 const renderInspect = () => {
   const id = hover ?? game.at;
   const n = node(id);
-  let html = `<b>${id}</b> ${describe(n)}`;
+  let html = `<b>${nodeName(id)}</b> ${describe(n)}`;
   if (id !== game.at && edgeBetween(game.at, id)) {
     const info = game.moveInfo(id);
-    const cost = formatCost(info.cost);
+    const cost = costHtml(info.cost);
     html += info.ok
-      ? `<br>go: +${info.ticks}t${cost ? `, −${cost}` : ""}`
+      ? `<br><span class="ey-yes">go: +${info.ticks}${lex.tick}${cost ? `, −${cost}` : ""}</span>`
       : `<br><span class="ey-no">no: ${info.reason}</span>`;
   }
   inspectEl.innerHTML = html;
@@ -344,29 +440,84 @@ const render = () => {
   renderInspect();
 };
 
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const toast = (text: string, tone: Tone) => {
+  toastEl.textContent = text;
+  toastEl.className = `ey-toast ey-show ey-${tone}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("ey-show"), 2200);
+};
+
+// On a narrow screen the map and the panel stack, so follow the action:
+// down to the event when one starts, back up to the map when it is over.
+const follow = () => {
+  if (!stacked.matches) return;
+  const behavior: ScrollBehavior = still ? "auto" : "smooth";
+  if (game.pending || game.done || lastRoll)
+    $("ey-hud").scrollIntoView({ behavior, block: "start" });
+  else nodeEls.get(game.at)!.scrollIntoView({ behavior, block: "center" });
+};
+
 // ---------- animation ----------
 
+/** Run the reels like a slot machine: strips fall, then stop left to right. */
+const spinReels = (only?: number) => {
+  const p = game.pending;
+  if (p?.kind !== "event" || still) return render();
+  spinning = busy = true;
+  render();
+  const reels = Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-reel"));
+  let live = 0;
+  reels.forEach((reel, i) => {
+    if (only !== undefined && i !== only) return;
+    const order = only === undefined ? i : 0;
+    const strip = reel.querySelector<HTMLElement>(".ey-strip")!;
+    // The result sits at the top of the strip; filler below it falls past.
+    const filler = 14 + order * 7;
+    strip.innerHTML =
+      reelHtml(p.reels[i]) +
+      Array.from({ length: filler }, () => reelHtml(Math.random() < 0.5)).join(
+        "",
+      );
+    live++;
+    const anim = strip.animate(
+      [
+        { transform: `translateY(${-filler * REEL_H}px)`, filter: "blur(3px)" },
+        { transform: "translateY(-40px)", filter: "blur(1px)", offset: 0.82 },
+        { transform: "translateY(7px)", filter: "none", offset: 0.93 },
+        { transform: "translateY(0)", filter: "none" },
+      ],
+      { duration: 700 + order * 380, easing: "cubic-bezier(.3,.6,.4,1)" },
+    );
+    anim.onfinish = () => {
+      reel.classList.add("ey-landed");
+      if (--live === 0) {
+        spinning = busy = false;
+        render();
+        actionEl.querySelector<HTMLElement>(".ey-primary")?.focus();
+      }
+    };
+  });
+};
+
 const flicker = (
-  targets: () => HTMLElement[],
+  els: HTMLElement[],
   faces: string[],
   settle: (i: number) => string,
   done: () => void,
 ) => {
   if (still) return done();
   busy = true;
-  const els = targets();
   const live = new Set(els.keys());
   const tick = setInterval(() => {
     for (const i of live)
       els[i].textContent = faces[Math.floor(Math.random() * faces.length)];
   }, 60);
   els.forEach((e, i) => {
-    e.classList.add("ey-spinning");
     setTimeout(
       () => {
         live.delete(i);
         e.textContent = settle(i);
-        e.classList.remove("ey-spinning");
         if (live.size === 0) {
           clearInterval(tick);
           busy = false;
@@ -378,29 +529,13 @@ const flicker = (
   });
 };
 
-const spinReels = (only?: number) => {
-  render();
-  const p = game.pending;
-  if (p?.kind !== "event") return;
-  const reels = p.reels.slice();
-  flicker(
-    () =>
-      Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-reel")).filter(
-        (_, i) => only === undefined || i === only,
-      ),
-    ["T", "F"],
-    (i) => (reels[only ?? i] ? "T" : "F"),
-    render,
-  );
-};
-
 const rollDice = () => {
   if (!stake) return;
   const result = game.roll(stake, bend);
   if (!result) return;
-  actionEl.innerHTML = `<div class="ey-dice"><span>⚀</span><span>⚀</span></div><p class="ey-dim">${result.stake} stands under the dice.</p>`;
+  actionEl.innerHTML = `<div class="ey-dice"><span>⚀</span><span>⚀</span></div><p class="ey-dim">${majorName(result.stake)} stands under the dice.</p>`;
   flicker(
-    () => Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-dice span")),
+    Array.from(actionEl.querySelectorAll<HTMLElement>(".ey-dice span")),
     DICE,
     (i) => DICE[result.dice[i] - 1],
     () => {
@@ -412,6 +547,7 @@ const rollDice = () => {
         setTimeout(() => document.body.classList.remove("ey-death"), 900);
       }
       render();
+      actionEl.querySelector<HTMLElement>(".ey-primary")?.focus();
     },
   );
 };
@@ -419,16 +555,24 @@ const rollDice = () => {
 // ---------- input ----------
 
 const tryMove = (id: string) => {
-  if (busy || lastRoll || id === game.at) return;
+  if (busy || lastRoll || id === game.at || game.done) return;
+  const wasOpen = game.opened.has(id);
   const info = game.move(id);
   if (!info.ok) {
     hover = id;
     renderInspect();
+    toast(`${nodeName(id)}: ${info.reason}`, "bad");
+    const g = nodeEls.get(id)!;
+    g.classList.add("ey-shake");
+    setTimeout(() => g.classList.remove("ey-shake"), 400);
     return;
   }
+  if (node(id).kind === "gate" && !wasOpen)
+    toast(`${nodeName(id).toUpperCase()} OPENS`, "good");
   if (game.done) {
     const best = readBest();
-    if (best[game.done] === undefined || game.ticks < best[game.done]) {
+    newBest = best[game.done] === undefined || game.ticks < best[game.done];
+    if (newBest) {
       best[game.done] = game.ticks;
       try {
         localStorage.setItem(BEST_KEY, JSON.stringify(best));
@@ -439,6 +583,7 @@ const tryMove = (id: string) => {
   }
   if (game.pending?.kind === "event") spinReels();
   else render();
+  follow();
 };
 
 const restart = () => {
@@ -447,17 +592,21 @@ const restart = () => {
   lastRoll = null;
   stake = null;
   bend = 0;
+  newBest = false;
+  shown = {};
   render();
+  follow();
 };
 
 actionEl.addEventListener("click", (ev) => {
   const target = (ev.target as HTMLElement).closest<HTMLElement>("[data-act]");
-  if (!target || busy) return;
+  if (!target || busy || (target as HTMLButtonElement).disabled) return;
   const [act, arg] = target.dataset.act!.split(":");
   switch (act) {
     case "accept":
       game.accept();
       render();
+      follow();
       break;
     case "respin": {
       const i = Number(target.dataset.i);
@@ -479,11 +628,15 @@ actionEl.addEventListener("click", (ev) => {
       rollDice();
       break;
     case "ward":
-      if (game.ward()) render();
+      if (game.ward()) {
+        render();
+        follow();
+      }
       break;
     case "continue":
       lastRoll = null;
       render();
+      follow();
       break;
     case "restart":
       restart();
@@ -497,6 +650,9 @@ actionEl.addEventListener("click", (ev) => {
 $("ey-restart").addEventListener("click", restart);
 
 $("ey-rules").innerHTML = rules.rules.map((r) => `<p>${r}</p>`).join("");
+$("ey-legend").innerHTML =
+  `○ event &nbsp; ◇ decision &nbsp; □ gate &nbsp; ▣ terminal &nbsp;·&nbsp; ` +
+  `edge labels: ${lex.ticks}${EDGES.some((e) => e.toll) ? ", then toll" : ""} &nbsp;·&nbsp; dashed: held by a major`;
 $("ey-versions").innerHTML = Object.keys(RULESETS)
   .map(Number)
   .map((v) =>
@@ -505,12 +661,6 @@ $("ey-versions").innerHTML = Object.keys(RULESETS)
       : `<a href="${v === LATEST ? "./" : `?v=${v}`}">v${v}</a>`,
   )
   .join(" ");
-
-if (!EDGES.some((e) => e.toll))
-  $("ey-legend").innerHTML = $("ey-legend").innerHTML.replace(
-    "ticks, then toll",
-    "ticks",
-  );
 
 buildMap();
 render();
