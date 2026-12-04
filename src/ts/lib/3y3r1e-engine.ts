@@ -23,6 +23,11 @@ export interface Lexicon {
   tName: string;
   fName: string;
   linger: string;
+  /** How the three levers are offered. Defaults suit the plain rulesets. */
+  respin?: string; // hint beside the reels
+  bend?: string; // word for shifting a 2d6
+  ward?: string; // button for skipping a 2d6
+  warded?: string; // past tense, for the log
 }
 
 export interface MajorDef {
@@ -87,6 +92,12 @@ export interface Ruleset {
   /** Paid out when a staked major survives. */
   boon: Cost;
   /** Majors with passive effects while alive. */
+  /** Lines shown under an event's verdict, by outcome. */
+  flavor?: { T: string[]; F: string[] };
+  /** Scene art, as site paths. */
+  art?: { banner: string; decision: string; endings: Record<string, string> };
+  /** CSS custom properties that recolour the page. */
+  theme?: Record<string, string>;
   tollDiscount?: string;
   rollBonus?: string;
   payoutBonus?: string;
@@ -401,8 +412,140 @@ export const V3: Ruleset = {
   ],
 };
 
-export const RULESETS: Record<number, Ruleset> = { 1: V1, 2: V2, 3: V3 };
-export const LATEST = 3;
+// ---------- v4 ----------
+// The same map and thresholds, retold. You are a domina who works the night
+// and fights the shadowmen who come with it. Three of them matter: a patron,
+// a keeper, and the hollow one who follows you.
+//
+// The resources are the three things you can feel about a situation, and
+// spending one is answering with it. Apathy shrugs a reel off and spins it
+// again. Hate forces the dice, either way. Love spares: no roll, no one
+// staked. Each ending wants a key in the feeling it is about, and as in v2
+// that feeling is the one its own route pays least.
+
+const V4_NODES: Record<
+  string,
+  { name?: string; glyph?: string; res?: string }
+> = {
+  "0": { name: "dusk" },
+  "1": { res: "hate" },
+  "2": { res: "apathy" },
+  "3": { res: "apathy" },
+  "4": { res: "love" },
+  "5": { res: "hate" },
+  "6": { res: "love" },
+  "7": { res: "apathy" },
+  "8": { res: "hate" },
+  "9": { res: "love" },
+  D1: { name: "parlor", glyph: "♦" },
+  D2: { name: "alley", glyph: "♣" },
+  D3: { name: "cellar", glyph: "♠" },
+  G1: { name: "rope", glyph: "≡" },
+  G2: { name: "backdoor", glyph: "∩" },
+  X1: { name: "dawn", glyph: "☼" },
+  X2: { name: "grave", glyph: "†" },
+  X3: { name: "embrace", glyph: "∞" },
+};
+const V4_KEY: Record<string, Cost> = {
+  X1: { apathy: 5 },
+  X2: { hate: 5 },
+  X3: { love: 5 },
+};
+const ART = "/assets/images/3y3r1e";
+
+export const V4: Ruleset = {
+  ...V2,
+  version: 4,
+  resources: ["love", "hate", "apathy"],
+  lex: {
+    tick: "h",
+    ticks: "hours",
+    T: "♛",
+    F: "○",
+    tName: "command",
+    fName: "yield",
+    linger: "stay",
+    respin: "or answer with apathy: press a reel to spin it again",
+    bend: "force",
+    ward: "spare, with love",
+    warded: "spared",
+  },
+  majors: [
+    { id: "Σ", glyph: "♦", name: "patron", note: "keeps the rope–8 way open." },
+    {
+      id: "Φ",
+      glyph: "♣",
+      name: "keeper",
+      note: "keeps the way from 6 to the cellar.",
+    },
+    {
+      id: "Ω",
+      glyph: "♠",
+      name: "hollow",
+      note: "the one who follows you. the grave wants it dead.",
+    },
+  ],
+  nodes: V2.nodes.map((n): MapNode => {
+    const v = V4_NODES[n.id];
+    const named = { ...n, name: v.name, glyph: v.glyph };
+    if (named.kind === "event") return { ...named, res: v.res ?? "cycle" };
+    if (named.kind === "terminal") return { ...named, key: V4_KEY[n.id] };
+    return named;
+  }),
+  start: { love: 1, hate: 1, apathy: 1 },
+  respin: { res: "apathy", cost: 1 },
+  bend: { res: "hate", max: 3 },
+  ward: { res: "love", cost: 3 },
+  boon: { love: 1, hate: 1, apathy: 1 },
+  flavor: {
+    T: [
+      "a shadowman on the stairs. you put him on his knees.",
+      "a client forgets the rules. you remind him.",
+      "you say one word. the room obeys.",
+      "the chain goes taut in your hand.",
+      "he asks permission. you make him wait.",
+      "a shadow reaches for you. you take its wrist.",
+      "you do not raise your voice. you never have to.",
+    ],
+    F: [
+      "a shadowman slips past you into the dark.",
+      "you let this one have the last word.",
+      "a heel catches on the brick. you give ground.",
+      "you are tired. the shadow is not.",
+      "the candle gutters and you step back.",
+      "you let this one go.",
+      "for a moment you are the one being watched.",
+    ],
+  },
+  art: {
+    banner: `${ART}/street.jpg`,
+    decision: `${ART}/parlor.jpg`,
+    endings: { X3: `${ART}/street.jpg` },
+  },
+  theme: {
+    "--ey-lux": "#e2b24c",
+    "--ey-umbra": "#9d92c4",
+    "--ey-dire": "#efe6d8",
+    "--ey-r0": "#ff4d6d",
+    "--ey-r1": "#b574ff",
+    "--ey-r2": "#8fb27e",
+  },
+  rules: [
+    "you work the night. choose routes upward, hour by hour, and end it at dawn, at the grave or in an embrace, in as few hours as you can.",
+    "○ each stop is a small situation, settled on three reels. the majority is ♛ command or ○ yield. it pays 1 of the feeling that place gives, 2 when all three agree. the rope, the backdoor and the endings need enough command or yield. staying for another costs an hour.",
+    "◇ the parlor, the alley and the cellar each hold a shadowman who matters. entering puts him under 2d6. roll under the number and he is dead. this is not undone. if he lives he gives 1 of each.",
+    "your feelings are your answers. <b>apathy</b> shrugs a reel off and spins it again. <b>hate</b> forces the dice by ±1 each, up to ±3, either way. <b>love</b> spares him: 3 love, no roll.",
+    "dawn asks 5 apathy. the grave asks 5 hate and the hollow one dead. the embrace asks 5 love and all three alive.",
+  ],
+};
+
+export const RULESETS: Record<number, Ruleset> = {
+  1: V1,
+  2: V2,
+  3: V3,
+  4: V4,
+};
+export const LATEST = 4;
 
 // ---------- helpers ----------
 
@@ -735,7 +878,7 @@ export class Game {
     this.resolved.add(this.at);
     this.pending = null;
     this.say(
-      `${this.label(this.at)}: warded. −${formatCost({ [w.res]: w.cost })}. no one is staked`,
+      `${this.label(this.at)}: ${this.rules.lex.warded ?? "warded"}. −${formatCost({ [w.res]: w.cost })}. no one is staked`,
     );
     return true;
   }

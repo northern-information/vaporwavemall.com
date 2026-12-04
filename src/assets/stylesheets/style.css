@@ -695,6 +695,33 @@ ol {
   }
 }
 
+/* scene art is pixel art: keep its edges hard */
+.ey-banner,
+.ey-art {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 1px solid #444;
+}
+
+.ey-banner {
+  height: 150px;
+  object-position: 70% 38%;
+}
+
+.ey-art {
+  height: 120px;
+  margin-bottom: 10px;
+  object-position: 50% 30%;
+}
+
+.ey-flavor {
+  margin: 2px 0 4px;
+  font-style: italic;
+  color: #cfcfcf;
+}
+
 .ey-tallies {
   /* keep the tallies clear of the screen edge when scrolled to */
   scroll-margin-top: 8px;

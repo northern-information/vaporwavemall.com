@@ -297,6 +297,17 @@ const consequences = (r: RollResult): string[] => {
   return out;
 };
 
+/** A line of scene-setting for the pending event, stable across re-renders. */
+const flavorLine = (outcome: boolean): string => {
+  const lines = rules.flavor?.[outcome ? "T" : "F"];
+  if (!lines?.length) return "";
+  const pick = (game.ticks * 7 + game.t * 3 + game.f * 5) % lines.length;
+  return `<p class="ey-flavor">${lines[pick]}</p>`;
+};
+
+const art = (src: string | undefined, alt: string) =>
+  src ? `<img class="ey-art" src="${src}" alt="${alt}">` : "";
+
 const reelHtml = (v: boolean) =>
   `<span class="ey-sym ${v ? "ey-t" : "ey-f"}">${sym(v)}</span>`;
 
@@ -320,6 +331,7 @@ const renderAction = () => {
   } else if (game.done) {
     const best = readBest();
     html = `
+      ${art(rules.art?.endings[game.done], "")}
       ${big(nodeName(game.done).toUpperCase(), "ey-good ey-arrive")}
       <p><b>${game.ticks}</b> ${lex.ticks} &nbsp;·&nbsp; ${game.aliveCount}/${MAJORS.length} alive &nbsp;·&nbsp; <span class="ey-t">${lex.T}${game.t}</span> <span class="ey-f">${lex.F}${game.f}</span></p>
       ${newBest ? `<p class="ey-best">NEW BEST</p>` : ""}
@@ -344,11 +356,12 @@ const renderAction = () => {
         spinning
           ? `<p class="ey-big ey-wait">&nbsp;</p><p>&nbsp;</p>`
           : `${big(`${r.triple ? "TRIPLE " : ""}${name.toUpperCase()}${mark}`, `${r.outcome ? "ey-t" : "ey-f"}${r.triple ? " ey-triple" : ""}`)}
+             ${flavorLine(r.outcome)}
              <p>+<span class="${resClass(r.res)}">${amount(r.res, r.amount)}</span></p>`
       }
       <div class="ey-row">
         ${btn("accept", "take", spinning, "ey-primary")}
-        <span class="ey-dim">or press a reel to re-spin it (<span class="${resClass(rules.respin.res)}">${price}</span>)</span>
+        <span class="ey-dim">${lex.respin ?? "or press a reel to re-spin it"} (<span class="${resClass(rules.respin.res)}">${price}</span>)</span>
       </div>`;
   } else if (p?.kind === "decision") {
     if (!stake || !p.candidates.includes(stake)) stake = p.candidates[0];
@@ -359,6 +372,7 @@ const renderAction = () => {
     const chance = odds(p.target, game.rollMod(bend));
     const who = majorName(stake);
     html = `
+      ${art(rules.art?.decision, "")}
       <h2>${nodeName(game.at)}: ${p.candidates.length > 1 ? "one of these stands" : `${who} stands`} under the dice</h2>
       ${
         p.candidates.length > 1
@@ -377,14 +391,14 @@ const renderAction = () => {
       <p>2d6${bonus && game.alive[bonus] ? ` +1 (${majorMark(bonus)})` : ""} ≥ ${p.target} or ${who} is <span class="ey-dire">dead</span>.</p>
       <div class="ey-bend">
         ${btn("bend:-1", "−", bend <= -maxBend)}
-        <span>bend ${bend > 0 ? "+" : ""}${bend} &nbsp;(<span class="${resClass(rules.bend.res)}">${amount(rules.bend.res, Math.abs(bend))}</span>)</span>
+        <span>${lex.bend ?? "bend"} ${bend > 0 ? "+" : ""}${bend} &nbsp;(<span class="${resClass(rules.bend.res)}">${amount(rules.bend.res, Math.abs(bend))}</span>)</span>
         ${btn("bend:1", "+", bend >= maxBend)}
       </div>
       <div class="ey-odds"><i style="width:${pct(chance)}"></i></div>
       <p>${who} survives: <b>${pct(chance)}</b></p>
       <div class="ey-row">
         ${btn("roll", "roll 2d6", false, "ey-primary ey-danger")}
-        ${ward ? btn("ward", `ward (${amount(ward.res, ward.cost)})`, game.res[ward.res] < ward.cost) : ""}
+        ${ward ? btn("ward", `${lex.ward ?? "ward"} (${amount(ward.res, ward.cost)})`, game.res[ward.res] < ward.cost) : ""}
       </div>`;
   } else {
     html = `<h2>at ${nodeName(game.at)}</h2><p class="ey-dim">choose a route on the map. bright nodes are open to you.</p>`;
@@ -661,6 +675,14 @@ $("ey-versions").innerHTML = Object.keys(RULESETS)
       : `<a href="${v === LATEST ? "./" : `?v=${v}`}">v${v}</a>`,
   )
   .join(" ");
+
+for (const [k, v] of Object.entries(rules.theme ?? {}))
+  document.body.style.setProperty(k, v);
+if (rules.art) {
+  const banner = $("ey-banner") as HTMLImageElement;
+  banner.src = rules.art.banner;
+  banner.hidden = false;
+}
 
 buildMap();
 render();
