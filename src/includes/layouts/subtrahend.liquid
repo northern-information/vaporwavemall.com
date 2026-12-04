@@ -1,0 +1,33 @@
+---
+layout: base.liquid
+---
+<main class="sb-layout">
+  <div class="sb-map-wrap">
+    <svg id="sb-map" viewBox="0 0 960 640" role="group" aria-label="map"></svg>
+    <p class="sb-legend">
+      ○ event &nbsp; ◇ decision &nbsp; □ gate &nbsp; ▣ terminal &nbsp;·&nbsp; edge labels: ticks, then toll &nbsp;·&nbsp; dashed: held by a major
+    </p>
+  </div>
+  <aside class="sb-side">
+    <div class="sb-hud">
+      <div><span class="sb-k">t</span><span id="sb-ticks">0</span></div>
+      <div><span class="sb-k">T</span><span id="sb-t">0</span></div>
+      <div><span class="sb-k">F</span><span id="sb-f">0</span></div>
+      <div><span class="sb-k">a</span><span id="sb-a">0</span></div>
+      <div><span class="sb-k">b</span><span id="sb-b">0</span></div>
+      <div><span class="sb-k">c</span><span id="sb-c">0</span></div>
+    </div>
+    <ul id="sb-majors" class="sb-majors"></ul>
+    <section id="sb-action" class="sb-action" aria-live="polite"></section>
+    <section id="sb-inspect" class="sb-inspect"></section>
+    <ol id="sb-log" class="sb-log"></ol>
+    <details class="sb-rules">
+      <summary>rules</summary>
+      <p>choose routes. arrive at a terminal: X1, X2 or X3. fewer ticks (t) is better.</p>
+      <p>○ events resolve on a three-reel roller. majority decides T or F. each pays 1 of the node's resource, 3 on a triple. T and F accumulate. gates and terminals need critical masses of them. nodes hold a few events. lingering for another costs 1t. node 0 never runs out.</p>
+      <p>◇ decisions stake a major on 2d6. roll under the target and the major is dead. this is not undone.</p>
+      <p><b>a</b> re-spins one reel (1a). <b>b</b> bends a 2d6 by ±1 each, up to ±3, before the roll. <b>c</b> wards a decision (3c): no roll, no stake. all three pay tolls on edges and keys at gates and terminals.</p>
+    </details>
+    <button id="sb-restart" class="sb-btn sb-restart">restart</button>
+  </aside>
+</main>

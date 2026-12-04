@@ -424,3 +424,327 @@ ol {
     opacity: 0;
   }
 }
+
+/* subtrahend */
+
+.vm-subtrahend {
+  transition: filter 0.9s;
+
+  &.sb-death {
+    filter: invert(1);
+    transition: none;
+  }
+}
+
+.sb-layout {
+  display: flex;
+  gap: 24px;
+  min-height: 100vh;
+  padding: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sb-map-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+#sb-map {
+  width: 100%;
+  max-height: calc(100vh - 80px);
+}
+
+.sb-legend,
+.sb-dim {
+  color: #8a8a8a;
+}
+
+.sb-edge {
+  stroke: #444;
+  stroke-width: 1.5;
+
+  &.sb-held {
+    stroke-dasharray: 5 5;
+  }
+
+  &.sb-near {
+    stroke: #fff;
+  }
+
+  &.sb-closed {
+    stroke: #222;
+  }
+}
+
+.sb-edge-label,
+.sb-node-sub,
+.sb-node-id {
+  fill: #fff;
+  font-size: 13px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.sb-edge-label,
+.sb-node-sub {
+  fill: #9a9a9a;
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: #000;
+  stroke-width: 5px;
+}
+
+.sb-node {
+  cursor: default;
+  outline: none;
+
+  & circle,
+  & rect,
+  & polygon {
+    fill: #000;
+    stroke: #666;
+    stroke-width: 1.5;
+  }
+
+  &.sb-spent .sb-node-id {
+    fill: #666;
+  }
+
+  &.sb-go {
+    cursor: pointer;
+
+    & circle,
+    & rect,
+    & polygon {
+      stroke: #fff;
+    }
+
+    &:hover circle,
+    &:hover rect:not(.sb-inner),
+    &:hover polygon {
+      fill: #333;
+    }
+  }
+
+  &.sb-blocked {
+    cursor: not-allowed;
+  }
+
+  &.sb-here {
+    & circle,
+    & rect:not(.sb-inner),
+    & polygon {
+      fill: #fff;
+      stroke: #fff;
+    }
+
+    & .sb-node-id {
+      fill: #000;
+    }
+  }
+
+  &:focus-visible circle,
+  &:focus-visible rect:not(.sb-inner),
+  &:focus-visible polygon {
+    stroke: var(--color-bootstrap-blue);
+    stroke-width: 3;
+  }
+}
+
+.sb-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 320px;
+  flex-shrink: 0;
+
+  & h2 {
+    margin-bottom: 4px;
+  }
+}
+
+.sb-hud {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border: 1px solid #444;
+
+  & div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & div:nth-child(3) {
+    border-right: 1px solid #444;
+  }
+
+  & .sb-k {
+    color: #8a8a8a;
+    font-size: 12px;
+  }
+}
+
+.sb-majors li {
+  display: flex;
+  gap: 8px;
+
+  & span {
+    color: #9a9a9a;
+  }
+
+  &.sb-dead {
+    color: #666;
+
+    & b {
+      text-decoration: line-through;
+    }
+
+    & span {
+      color: #666;
+    }
+  }
+}
+
+.sb-action {
+  min-height: 210px;
+  padding: 12px;
+  border: 1px solid #fff;
+}
+
+.sb-btn {
+  padding: 4px 12px;
+  border: 1px solid #fff;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &.sb-on {
+    background: #fff;
+    color: #000;
+  }
+
+  &:disabled {
+    border-color: #444;
+    color: #666;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-bootstrap-blue);
+    outline-offset: 2px;
+  }
+}
+
+.sb-restart {
+  align-self: flex-start;
+  border-color: #444;
+  color: #9a9a9a;
+}
+
+.sb-reels,
+.sb-stakes,
+.sb-row,
+.sb-bend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.sb-action > .sb-btn {
+  margin-top: 8px;
+}
+
+.sb-reel {
+  width: 56px;
+  height: 64px;
+  border: 1px solid #fff;
+  font-size: 32px;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:hover:not(:disabled):not(.sb-spinning) {
+    background: #333;
+  }
+
+  &.sb-spinning {
+    color: #8a8a8a;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-bootstrap-blue);
+    outline-offset: 2px;
+  }
+}
+
+.sb-dice {
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: 8px;
+}
+
+.sb-verdict {
+  background: #fff;
+  color: #000;
+  padding: 0 6px;
+  margin: 6px 0;
+  display: inline-block;
+}
+
+.sb-inspect {
+  min-height: 64px;
+
+  & .sb-no {
+    color: #9a9a9a;
+  }
+}
+
+.sb-log {
+  min-height: 150px;
+  color: #8a8a8a;
+
+  & li:first-child {
+    color: #fff;
+  }
+}
+
+.sb-rules {
+  color: #9a9a9a;
+
+  & summary {
+    cursor: pointer;
+  }
+
+  & p {
+    margin-top: 8px;
+  }
+
+  & b {
+    color: #fff;
+  }
+}
+
+@media (max-width: 900px) {
+  .sb-layout {
+    flex-direction: column;
+  }
+
+  .sb-side {
+    width: 100%;
+  }
+
+  .sb-map-wrap {
+    flex: none;
+    overflow-x: auto;
+  }
+
+  #sb-map {
+    min-width: 820px;
+  }
+}
