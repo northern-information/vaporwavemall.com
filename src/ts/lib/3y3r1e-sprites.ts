@@ -225,17 +225,22 @@ const dissolve = (grid: Grid, step: number, steps: number): Grid => {
   return [...out.slice(step), ...Array<string>(step).fill(BLANK)].slice(0, H);
 };
 
-const render = (grid: Grid, palette: Palette, outline: string): string => {
-  if (grid.length !== H || grid.some((r) => r.length !== W))
-    throw new Error("sprite grid must be 16×24");
+const renderCanvas = (
+  grid: Grid,
+  palette: Palette,
+  outline: string,
+): HTMLCanvasElement => {
+  const h = grid.length;
+  const w = grid[0].length;
+  if (grid.some((r) => r.length !== w)) throw new Error("ragged sprite grid");
   const canvas = document.createElement("canvas");
-  canvas.width = SPRITE_W;
-  canvas.height = SPRITE_H;
+  canvas.width = w + 2;
+  canvas.height = h + 2;
   const ctx = canvas.getContext("2d")!;
   const solid = (x: number, y: number) =>
-    y >= 0 && y < H && x >= 0 && x < W && grid[y][x] !== ".";
-  for (let y = -1; y <= H; y++)
-    for (let x = -1; x <= W; x++) {
+    y >= 0 && y < h && x >= 0 && x < w && grid[y][x] !== ".";
+  for (let y = -1; y <= h; y++)
+    for (let x = -1; x <= w; x++) {
       if (solid(x, y)) ctx.fillStyle = palette[grid[y][x]] ?? "#f0f";
       else if (
         solid(x - 1, y) ||
@@ -247,8 +252,11 @@ const render = (grid: Grid, palette: Palette, outline: string): string => {
       else continue;
       ctx.fillRect(x + 1, y + 1, 1, 1);
     }
-  return canvas.toDataURL();
+  return canvas;
 };
+
+const render = (grid: Grid, palette: Palette, outline: string): string =>
+  renderCanvas(grid, palette, outline).toDataURL();
 
 /** A named set of animations, each a list of frames as data URLs. */
 export type SpriteSet = Record<string, string[]>;
@@ -285,3 +293,147 @@ export const buildSprites = (): Record<string, SpriteSet> => {
     hollow: shadow(HOLLOW),
   };
 };
+
+// ---------- v5, the ascent: side-on, facing right ----------
+// The game mirrors these at draw time for facing left.
+
+const PROFILE: Grid = [
+  "................",
+  ".....KKKKKK.....",
+  "....KHHHHHHK....",
+  "...KHHGHGRGGK...",
+  "...KHHHHHSSSK...",
+  "...KHHHHSSSSK...",
+  "...KHHHHSSESK...",
+  "...KHHHHSSSSS...",
+  "...KHHHHSSSSK...",
+  "....KHHGSSSK....",
+  "......GSSS......",
+  ".....SBBBBS.....",
+  ".....SBRRBS.....",
+  ".....SBWWBS.....",
+  ".....SSSSSS.....",
+  ".....WBrrBW.....",
+  "......BrrBB.....",
+  "......BBBB......",
+  "......SSSS......",
+  "......BBBB......",
+  "......BBBB......",
+  "......BBBB......",
+  "......BBBB......",
+  "......BBBBB.....",
+];
+
+const LEGS_STRIDE: Grid = [
+  "......SSSS......",
+  ".....BBBBB......",
+  ".....BB.BB......",
+  "....BB...BB.....",
+  "....BB...BB.....",
+  "....BBB..BBB....",
+];
+const LEGS_TUCK: Grid = [
+  "......SSSS......",
+  "......BBBBB.....",
+  "......BB.BB.....",
+  ".....BB..BB.....",
+  "................",
+  "................",
+];
+const ARMS_REACH: Grid = [
+  "......GSSS.S....",
+  ".....SBBBBSS....",
+  ".....SBRRB......",
+  ".....SBWWB......",
+];
+const ARMS_UP: Grid = [
+  "....S.GSSS.S....",
+  "....SSBBBBSS....",
+  "......BRRB......",
+  "......BWWB......",
+];
+const ARMS_WIND: Grid = [
+  "...S..GSSS......",
+  "....SSBBBBS.....",
+  "......BRRBS.....",
+  "......BWWBS.....",
+];
+const ARMS_STRIKE: Grid = [
+  "......GSSS......",
+  ".....SBBBBS.....",
+  ".....SBRRBSSSS..",
+  "......BWWB......",
+];
+
+/** Knees bent before a leap: the whole figure two pixels shorter. */
+const crouch = (grid: Grid): Grid => [
+  BLANK,
+  BLANK,
+  ...grid.slice(0, 19),
+  ...grid.slice(21),
+];
+
+const WISP: Grid = [
+  "..XXXXXX..",
+  ".XXXXXXXX.",
+  "XXXWWWWXXX",
+  "XXWWRRWWXX",
+  "XXXWWWWXXX",
+  ".XXXXXXXX.",
+  "..XXXXXX..",
+  "...X..X...",
+];
+const WISP_2 = [...WISP.slice(0, 7), "..X....X.."];
+
+// Her inner demons are her own outline with the light taken out: one open
+// eye, the gem still red.
+const DOUBLE_PALETTE: Palette = {
+  K: "#0b0911",
+  H: "#0b0911",
+  B: "#0b0911",
+  S: "#0b0911",
+  s: "#0b0911",
+  r: "#0b0911",
+  G: "#3a2f55",
+  W: "#55507a",
+  E: "#f4f4ff",
+  R: "#ff3050",
+};
+const WHITE: Palette = Object.fromEntries(
+  Object.keys(DOMINA_PALETTE).map((k) => [k, "#ffffff"]),
+);
+
+type Frames = Record<string, HTMLCanvasElement[]>;
+
+const figure = (palette: Palette, outline: string): Frames => {
+  const draw = (g: Grid) => renderCanvas(g, palette, outline);
+  const stand = draw(PROFILE);
+  return {
+    idle: [stand, stand, stand, draw(dip(PROFILE))],
+    walk: [draw(withRows(PROFILE, 18, LEGS_STRIDE)), stand],
+    crouch: [draw(crouch(PROFILE))],
+    leap: [draw(withRows(withRows(PROFILE, 10, ARMS_REACH), 18, LEGS_TUCK))],
+    fall: [draw(withRows(PROFILE, 10, ARMS_UP))],
+    wind: [draw(withRows(PROFILE, 10, ARMS_WIND))],
+    strike: [draw(withRows(PROFILE, 10, ARMS_STRIKE))],
+    hurt: [renderCanvas(PROFILE, WHITE, "#ffffff")],
+    dissolve: Array.from({ length: DISSOLVE_STEPS }, (_, i) =>
+      draw(dissolve(PROFILE, i + 1, DISSOLVE_STEPS + 1)),
+    ),
+  };
+};
+
+export interface AscentSprites {
+  hero: Frames;
+  /** One set of doubles and wisps per floor, rimmed in that floor's colour. */
+  doubles: Frames[];
+  wisps: HTMLCanvasElement[][];
+}
+
+export const buildAscentSprites = (colors: string[]): AscentSprites => ({
+  hero: figure(DOMINA_PALETTE, DOMINA_OUTLINE),
+  doubles: colors.map((c) => figure(DOUBLE_PALETTE, c)),
+  wisps: colors.map((c) =>
+    [WISP, WISP_2].map((g) => renderCanvas(g, SHADOW_PALETTE, c)),
+  ),
+});

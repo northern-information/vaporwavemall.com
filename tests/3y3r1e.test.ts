@@ -1,3 +1,13 @@
+import {
+  FLOORS,
+  VIEW_W,
+  canReach,
+  generate,
+  lavaSpeed,
+  leapGap,
+  whipDamage,
+  whipReach,
+} from "../src/ts/lib/3y3r1e-ascent-core";
 import { describe, expect, it } from "vitest";
 import {
   Game as Engine,
@@ -310,5 +320,58 @@ describe("3y3r1e engine, v4", () => {
     expect(g.moveInfo("X2").reason).toBe("needs hollow dead");
     g.alive["Ω"] = false;
     expect(g.moveInfo("X2").cost).toEqual({ hate: 5 });
+  });
+});
+
+describe("v5 ascent tower", () => {
+  const towers = Array.from({ length: 200 }, (_, i) => generate(i * 7919 + 1));
+
+  it("is the same tower for the same seed", () => {
+    expect(generate(42)).toEqual(generate(42));
+    expect(generate(42)).not.toEqual(generate(43));
+  });
+
+  it("has a ground, and one shrine per chakra with the crown on top", () => {
+    for (const t of towers) {
+      expect(t[0]).toMatchObject({ alt: 0, w: VIEW_W });
+      const shrines = t.filter((p) => p.shrine);
+      expect(shrines.map((p) => p.floor)).toEqual(FLOORS.map((_, i) => i));
+      expect(t[t.length - 1]).toBe(shrines[shrines.length - 1]);
+    }
+  });
+
+  it("keeps every platform inside the tower", () => {
+    for (const t of towers)
+      for (const p of t) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x + p.w).toBeLessThanOrEqual(VIEW_W);
+      }
+  });
+
+  it("never walls a run off: every platform can climb to the crown", () => {
+    for (const t of towers) {
+      const top = t[t.length - 1];
+      const ok = new Set([top]);
+      // platforms are in ascending order, so one pass from the top settles it
+      for (let i = t.length - 2; i >= 0; i--)
+        if (
+          t
+            .slice(i + 1)
+            .some((q) => q.alt > t[i].alt && ok.has(q) && canReach(t[i], q))
+        )
+          ok.add(t[i]);
+      expect(ok.size).toBe(t.length);
+    }
+  });
+
+  it("boons bend the numbers the way they say", () => {
+    const none = { love: 0, hate: 0, apathy: 0 };
+    expect(whipReach({ ...none, hate: 2 })).toBeGreaterThan(whipReach(none));
+    expect(whipDamage({ ...none, hate: 2 })).toBeGreaterThan(whipDamage(none));
+    expect(leapGap({ ...none, apathy: 1 })).toBeGreaterThan(leapGap(none));
+    expect(lavaSpeed(3, { ...none, apathy: 1 })).toBeLessThan(
+      lavaSpeed(3, none),
+    );
+    expect(lavaSpeed(6, none)).toBeGreaterThan(lavaSpeed(0, none));
   });
 });
