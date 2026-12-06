@@ -1450,6 +1450,17 @@ ol {
   }
 }
 
+/* pixel art on the win card: shrink to leave room for the text below */
+.as-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 45dvh;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid #2a2233;
+}
+
 .as-how {
   display: flex;
   flex-direction: column;
