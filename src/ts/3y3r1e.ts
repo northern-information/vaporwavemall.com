@@ -20,8 +20,43 @@ for (const id of ["ey-versions", "as-versions"]) {
   if (el) el.innerHTML = nav;
 }
 
-document.getElementById(graph ? "ey-root" : "as-root")!.hidden = false;
-document.body.classList.toggle("vm-ascent", !graph);
-void (graph
-  ? import("./lib/3y3r1e-graph.js")
-  : import("./lib/3y3r1e-ascent.js"));
+function start() {
+  document.getElementById(graph ? "ey-root" : "as-root")!.hidden = false;
+  document.body.classList.toggle("vm-ascent", !graph);
+  void (graph
+    ? import("./lib/3y3r1e-graph.js")
+    : import("./lib/3y3r1e-ascent.js"));
+}
+
+// The key image shows once per tab, so switching versions goes straight in.
+// The game loads only after it is dismissed, so the dismissing key or click
+// never reaches the game's own listeners.
+const SEEN = "3y3r1e-splash-seen";
+function seen(): boolean {
+  try {
+    return sessionStorage.getItem(SEEN) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const splash = document.getElementById("ey-splash") as HTMLButtonElement;
+if (seen()) {
+  start();
+} else {
+  splash.hidden = false;
+  splash.focus();
+  splash.addEventListener(
+    "click",
+    () => {
+      try {
+        sessionStorage.setItem(SEEN, "1");
+      } catch {
+        // Storage blocked: the splash just shows again next load.
+      }
+      splash.remove();
+      start();
+    },
+    { once: true },
+  );
+}
