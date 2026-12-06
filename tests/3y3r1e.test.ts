@@ -1,3 +1,13 @@
+import {
+  FLOORS,
+  VIEW_W,
+  canReach,
+  generate,
+  lavaSpeed,
+  leapGap,
+  whipDamage,
+  whipReach,
+} from "../src/ts/lib/3y3r1e-ascent-core";
 import { describe, expect, it } from "vitest";
 import {
   Game as Engine,
@@ -7,6 +17,7 @@ import {
   V1,
   V2,
   V3,
+  V4,
   odds,
 } from "../src/ts/lib/3y3r1e-engine";
 
@@ -43,7 +54,7 @@ describe("3y3r1e engine, v1", () => {
           for (const m of n.stakes) expect(g.alive[m]).toBe(true);
       }
     }
-    expect(RULESETS[LATEST]).toBe(V3);
+    expect(RULESETS[LATEST]).toBe(V4);
   });
 
   it("computes 2d6 odds", () => {
@@ -247,5 +258,120 @@ describe("3y3r1e engine, v3", () => {
     expect(g.log.at(-1)).toMatch(/iris staked.*iris is dead/);
     g.at = "G1";
     expect(g.moveInfo("8").reason).toBe("iris held this. iris is dead");
+  });
+});
+
+describe("3y3r1e engine, v4", () => {
+  it("keeps v2's map, thresholds and majors", () => {
+    const shape = (r: Ruleset) => ({
+      edges: r.edges,
+      majors: r.majors.map((m) => m.id),
+      nodes: r.nodes.map((n) => ({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        kind: n.kind,
+        needT: "needT" in n ? n.needT : null,
+        needF: "needF" in n ? n.needF : null,
+        target: n.kind === "decision" ? n.target : null,
+      })),
+    });
+    expect(shape(V4)).toEqual(shape(V2));
+  });
+
+  it("answers a situation with apathy", () => {
+    const g = new Game(seq(0.99, 0.99, 0.99, 0), V4);
+    expect(g.res).toEqual({ love: 1, hate: 1, apathy: 1 });
+    g.move("2"); // ○○○
+    expect(g.respin(0)).toBe(true);
+    expect(g.res.apathy).toBe(0);
+    g.accept();
+    expect(g.log.at(-1)).toBe("2: ♛○○ → ○  +1 apathy");
+  });
+
+  it("answers a shadowman with hate or with love", () => {
+    const hate = new Game(seq(0), V4);
+    hate.at = "7";
+    hate.res = { love: 0, hate: 3, apathy: 0 };
+    hate.move("D3");
+    expect(hate.roll("Ω", -3)!.survived).toBe(false);
+    expect(hate.log.at(-1)).toMatch(/cellar: hollow staked.*hollow is dead/);
+
+    const love = new Game(seq(0), V4);
+    love.at = "7";
+    love.res = { love: 3, hate: 0, apathy: 0 };
+    love.move("D3");
+    expect(love.ward()).toBe(true);
+    expect(love.alive["Ω"]).toBe(true);
+    expect(love.res.love).toBe(0);
+    expect(love.log.at(-1)).toBe("cellar: spared. −3 love. no one is staked");
+  });
+
+  it("keys each ending in its own feeling", () => {
+    const g = new Game(seq(0), V4);
+    g.t = 10;
+    g.f = 8;
+    g.res = { love: 5, hate: 5, apathy: 5 };
+    g.at = "8";
+    expect(g.moveInfo("X1").cost).toEqual({ apathy: 5 });
+    g.at = "D3";
+    expect(g.moveInfo("X3").cost).toEqual({ love: 5 });
+    g.at = "9";
+    expect(g.moveInfo("X2").reason).toBe("needs hollow dead");
+    g.alive["Ω"] = false;
+    expect(g.moveInfo("X2").cost).toEqual({ hate: 5 });
+  });
+});
+
+describe("v5 ascent tower", () => {
+  const towers = Array.from({ length: 200 }, (_, i) => generate(i * 7919 + 1));
+
+  it("is the same tower for the same seed", () => {
+    expect(generate(42)).toEqual(generate(42));
+    expect(generate(42)).not.toEqual(generate(43));
+  });
+
+  it("has a ground, and one shrine per chakra with the crown on top", () => {
+    for (const t of towers) {
+      expect(t[0]).toMatchObject({ alt: 0, w: VIEW_W });
+      const shrines = t.filter((p) => p.shrine);
+      expect(shrines.map((p) => p.floor)).toEqual(FLOORS.map((_, i) => i));
+      expect(t[t.length - 1]).toBe(shrines[shrines.length - 1]);
+    }
+  });
+
+  it("keeps every platform inside the tower", () => {
+    for (const t of towers)
+      for (const p of t) {
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x + p.w).toBeLessThanOrEqual(VIEW_W);
+      }
+  });
+
+  it("never walls a run off: every platform can climb to the crown", () => {
+    for (const t of towers) {
+      const top = t[t.length - 1];
+      const ok = new Set([top]);
+      // platforms are in ascending order, so one pass from the top settles it
+      for (let i = t.length - 2; i >= 0; i--)
+        if (
+          t
+            .slice(i + 1)
+            .some((q) => q.alt > t[i].alt && ok.has(q) && canReach(t[i], q))
+        )
+          ok.add(t[i]);
+      expect(ok.size).toBe(t.length);
+    }
+  });
+
+  it("boons bend the numbers the way they say", () => {
+    const none = { love: 0, hate: 0, apathy: 0 };
+    expect(whipReach({ ...none, hate: 2 })).toBeGreaterThan(whipReach(none));
+    expect(whipDamage({ ...none, hate: 2 })).toBeGreaterThan(whipDamage(none));
+    expect(leapGap({ ...none, apathy: 1 })).toBeGreaterThan(leapGap(none));
+    expect(lavaSpeed(3, { ...none, apathy: 1 })).toBeLessThan(
+      lavaSpeed(3, none),
+    );
+    expect(lavaSpeed(6, none)).toBeGreaterThan(lavaSpeed(0, none));
   });
 });

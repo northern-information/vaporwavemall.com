@@ -1,19 +1,34 @@
 ---
 layout: base.liquid
 ---
-<main class="ey-layout">
+<main id="as-root" class="as-layout" hidden>
+  <header class="ey-head"><h1>3Y3R1E</h1><nav id="as-versions" aria-label="version"></nav></header>
+  <div class="as-frame">
+    <canvas id="as-canvas" class="as-canvas" aria-label="the ascent"></canvas>
+    <div id="as-hud" class="as-hud"></div>
+    <div id="as-overlay" class="as-overlay" hidden></div>
+  </div>
+</main>
+<main id="ey-root" class="ey-layout" hidden>
   <div class="ey-map-wrap">
     <svg id="ey-map" viewBox="0 0 960 640" role="group" aria-label="map"></svg>
     <p id="ey-legend" class="ey-legend"></p>
   </div>
   <aside class="ey-side">
     <header class="ey-head"><h1>3Y3R1E</h1><nav id="ey-versions" aria-label="version"></nav></header>
+    <img id="ey-banner" class="ey-banner" alt="" hidden>
     <div class="ey-tallies">
       <div id="ey-hud" class="ey-hud"></div>
       <div id="ey-res" class="ey-hud"></div>
     </div>
     <ul id="ey-majors" class="ey-majors"></ul>
-    <section id="ey-action" class="ey-action" aria-live="polite"></section>
+    <div class="ey-panel">
+      <div id="ey-stage" class="ey-stage" hidden>
+        <img id="ey-hero" class="ey-sprite ey-hero" alt="">
+        <img id="ey-foe" class="ey-sprite ey-foe" alt="" hidden>
+      </div>
+      <section id="ey-action" class="ey-action" aria-live="polite"></section>
+    </div>
     <section id="ey-inspect" class="ey-inspect"></section>
     <ol id="ey-log" class="ey-log"></ol>
     <details class="ey-rules">

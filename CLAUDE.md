@@ -66,3 +66,5 @@ Besides the site Worker (root `wrangler.jsonc`), the repo ships a standalone gen
 ## 3Y3R1E
 
 `/3y3r1e/` is a route-choosing game. Each iteration is a `Ruleset` in `src/ts/lib/3y3r1e-engine.ts` (DOM-free, injectable rng, tested in `tests/3y3r1e.test.ts`); `src/ts/3y3r1e.ts` renders whichever one `?v=N` selects, defaulting to `LATEST`. To iterate, add a new ruleset and bump `LATEST` rather than editing an old one: earlier versions stay playable at `?v=N`.
+
+v5 ("the ascent") is a different game on the same page: a canvas action roguelike, and the default. `src/ts/3y3r1e.ts` is only a router: `?v=1…4` loads the map game (`src/ts/lib/3y3r1e-graph.ts`, engine `LATEST` is still 4), anything else loads `src/ts/lib/3y3r1e-ascent.ts`. Its DOM-free parts (chakra floors, seeded tower generation, reach rules, boon maths) live in `src/ts/lib/3y3r1e-ascent-core.ts` and are tested in the same test file; sprites for both games are grids in `src/ts/lib/3y3r1e-sprites.ts`. The ascent exposes `window.__ascent` for driving it from a headless browser.
