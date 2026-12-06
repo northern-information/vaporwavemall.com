@@ -695,6 +695,69 @@ ol {
   }
 }
 
+/* key image splash: the whole screen is one button */
+.ey-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: #050409;
+  color: #e6e6f5;
+  font-family: ui-monospace, monospace;
+  cursor: pointer;
+
+  &[hidden] {
+    display: none;
+  }
+
+  & img {
+    display: block;
+    min-height: 0;
+    max-width: 100%;
+    max-height: calc(100dvh - 8rem);
+    width: auto;
+    height: auto;
+    image-rendering: pixelated;
+    border: 1px solid #2a2233;
+  }
+
+  &:focus-visible img {
+    outline: 2px solid #ffc53d;
+    outline-offset: 4px;
+  }
+}
+
+.ey-splash-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+}
+
+.ey-splash-hint {
+  color: #8a8a8a;
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  animation: ey-splash-pulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes ey-splash-pulse {
+  to {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ey-splash-hint {
+    animation: none;
+  }
+}
+
 /* scene art is pixel art: keep its edges hard */
 .ey-banner,
 .ey-art {
@@ -1385,6 +1448,17 @@ ol {
     font-weight: 700;
     letter-spacing: 0.15em;
   }
+}
+
+/* pixel art on the win card: shrink to leave room for the text below */
+.as-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 45dvh;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid #2a2233;
 }
 
 .as-how {

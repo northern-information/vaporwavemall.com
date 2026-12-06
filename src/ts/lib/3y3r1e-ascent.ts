@@ -899,6 +899,8 @@ const showOverlay = () => {
       <button class="as-btn" data-act="same">same tower</button>`;
   } else if (mode === "won") {
     html = `
+      <img class="as-art" src="/assets/images/3y3r1e/street.jpg" width="640" height="648"
+        alt="The domina asleep in a shadowman's lap on a brick street.">
       <h2 style="color:${FLOORS[CROWN].color}">ASCENDED</h2>
       <p>there was no one up here but you.</p>
       <p>${fmt(clock)} &nbsp;·&nbsp; ${kills} put down</p>
