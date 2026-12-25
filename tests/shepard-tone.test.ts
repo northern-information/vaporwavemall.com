@@ -1,0 +1,242 @@
+import { describe, expect, it } from "vitest";
+import {
+  BASE_HZ,
+  Motion,
+  OCTAVES,
+  type Params,
+  ShepardSynth,
+  bell,
+  chordMask,
+  decodeParams,
+  defaults,
+  encodeParams,
+  fromUnit,
+  mod,
+  toUnit,
+} from "../src/ts/lib/shepard-core";
+
+const RATE = 48000;
+
+const patch = (changes: Partial<Params>): Params => ({
+  ...defaults(),
+  ...changes,
+});
+
+/** one bare sine partial per octave, nothing moving */
+const plain: Partial<Params> = {
+  chord: chordMask(0),
+  dir: 0,
+  sine: 1,
+  saw: 0,
+  detune: 0,
+  drive: 0,
+  wow: 0,
+  lfoDepth: 0,
+  resonance: 0,
+  cutoff: 16000,
+};
+
+const seeded = (): (() => number) => {
+  let s = 1;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+};
+
+const render = (synth: ShepardSynth, seconds: number): Float32Array => {
+  const blocks = Math.ceil((seconds * RATE) / 128);
+  const out = new Float32Array(blocks * 128);
+  const right = new Float32Array(128);
+  for (let b = 0; b < blocks; b++) {
+    synth.render(out.subarray(b * 128, (b + 1) * 128), right);
+  }
+  return out;
+};
+
+const rms = (x: Float32Array): number =>
+  Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
+
+/** Hann-windowed amplitude at one frequency */
+const amplitude = (x: Float32Array, hz: number): number => {
+  let re = 0;
+  let im = 0;
+  for (let i = 0; i < x.length; i++) {
+    const w = 1 - Math.cos((2 * Math.PI * i) / x.length);
+    re += w * x[i] * Math.cos((2 * Math.PI * hz * i) / RATE);
+    im += w * x[i] * Math.sin((2 * Math.PI * hz * i) / RATE);
+  }
+  return (2 * Math.hypot(re, im)) / x.length;
+};
+
+const run = (motion: Motion, params: Params, seconds: number): void => {
+  for (let i = 0; i < seconds * 375; i++) motion.advance(1 / 375, params);
+};
+
+const apart = (a: number, b: number): number =>
+  Math.abs(mod(a - b + 0.5, 1) - 0.5);
+
+describe("shepard tone parameters", () => {
+  it("round-trips through the url hash", () => {
+    const p = patch({ root: 3, chord: chordMask(0, 5, 10), dir: -1, saw: 0 });
+    expect(decodeParams(encodeParams(p))).toEqual(p);
+    expect(encodeParams(defaults())).toBe("");
+  });
+
+  it("survives a hostile hash", () => {
+    const p = decodeParams("root=99&chord=0&cutoff=NaN&speed=&dir=0.4&x=1");
+    expect(p.root).toBe(11);
+    expect(p.chord).toBe(1);
+    expect(p.cutoff).toBe(defaults().cutoff);
+    expect(p.speed).toBe(defaults().speed);
+    expect(p.dir).toBe(0);
+  });
+
+  it("maps log sliders both ways", () => {
+    expect(fromUnit("cutoff", toUnit("cutoff", 440))).toBeCloseTo(440);
+    expect(fromUnit("cutoff", 0)).toBe(40);
+    expect(fromUnit("cutoff", 1)).toBeCloseTo(16000);
+  });
+});
+
+describe("shepard tone motion", () => {
+  it("is silent at both ends of the window, where partials wrap", () => {
+    expect(bell(0, 0, 3)).toBe(0);
+    expect(bell(OCTAVES, OCTAVES, 3)).toBeCloseTo(0);
+  });
+
+  it("rises at the set speed and never leaves the window", () => {
+    const motion = new Motion(0);
+    const p = patch({ root: 0, dir: 1, speed: 12 });
+    run(motion, p, 1);
+    const from = motion.position;
+    run(motion, p, 1);
+    expect(motion.position - from).toBeCloseTo(1, 2);
+    run(motion, p, 30);
+    expect(motion.position).toBeGreaterThanOrEqual(0);
+    expect(motion.position).toBeLessThan(OCTAVES);
+  });
+
+  it("falls through zero without a jump", () => {
+    const motion = new Motion(0);
+    const p = patch({ root: 0, dir: -1, speed: 24 });
+    let last = motion.position;
+    for (let i = 0; i < 4000; i++) {
+      motion.advance(1 / 375, p);
+      const moved = mod(last - motion.position + 1, OCTAVES) - 1;
+      expect(Math.abs(moved)).toBeLessThan(0.01);
+      last = motion.position;
+    }
+  });
+
+  it("goes the short way round to a new root, and holds there", () => {
+    const motion = new Motion(0);
+    run(motion, patch({ root: 11, dir: 0 }), 1);
+    expect(mod(motion.position, 1)).toBeCloseTo(11 / 12, 4);
+    expect(motion.position).toBeGreaterThan(OCTAVES - 1);
+  });
+
+  it("settles back onto the root when held", () => {
+    const motion = new Motion(4);
+    run(motion, patch({ root: 4, dir: 1, speed: 2 }), 3.3);
+    run(motion, patch({ root: 4, dir: 0 }), 1);
+    expect(apart(motion.position, 4 / 12)).toBeLessThan(1e-4);
+  });
+
+  it("jumps by whole strides", () => {
+    const motion = new Motion(0);
+    const p = patch({ root: 0, dir: 1, speed: 6, stride: 3 });
+    const seen = new Set<number>();
+    for (let i = 0; i < 375 * 3.1; i++) {
+      const last = motion.position;
+      motion.advance(1 / 375, p);
+      if (Math.abs(motion.position - last) < 1e-6) {
+        seen.add(Math.round(motion.position * 12 * 100) / 100);
+      }
+    }
+    expect([...seen]).toEqual([0, 3, 6, 9, 12, 15]);
+  });
+
+  it("picks up mid-glide where it left off", () => {
+    const motion = new Motion(0, 3.3);
+    motion.advance(1 / 375, patch({ root: 0, dir: 1, speed: 0.05 }));
+    expect(motion.position).toBeCloseTo(3.3, 3);
+  });
+});
+
+describe("shepard tone synth", () => {
+  it("plays the root in every octave, and nothing between", () => {
+    const synth = new ShepardSynth(RATE, patch({ ...plain, root: 9 }));
+    render(synth, 0.3);
+    const x = render(synth, 1);
+    for (const hz of [110, 220, 440, 880]) {
+      expect(amplitude(x, hz)).toBeGreaterThan(0.02);
+      expect(amplitude(x, hz * 1.5)).toBeLessThan(0.001);
+    }
+  });
+
+  it("plays every chord tone", () => {
+    const chord = chordMask(0, 4, 7);
+    const synth = new ShepardSynth(RATE, patch({ ...plain, root: 0, chord }));
+    render(synth, 0.5);
+    const x = render(synth, 1);
+    for (const semitone of [0, 4, 7]) {
+      const hz = BASE_HZ * 2 ** (4 + semitone / 12);
+      expect(amplitude(x, hz)).toBeGreaterThan(0.02);
+    }
+    expect(amplitude(x, BASE_HZ * 2 ** (4 + 2 / 12))).toBeLessThan(0.002);
+  });
+
+  it("keeps an even loudness through a whole octave of glide", () => {
+    const p = patch({ ...plain, dir: 1, speed: 6 });
+    const synth = new ShepardSynth(RATE, p, 0, seeded());
+    render(synth, 0.5);
+    const levels = Array.from({ length: 8 }, () => rms(render(synth, 0.25)));
+    expect(Math.max(...levels) / Math.min(...levels)).toBeLessThan(1.25);
+  });
+
+  it("does not click when the root, chord or filter changes", () => {
+    const p = patch({ ...plain, root: 0, cutoff: 2000 });
+    const synth = new ShepardSynth(RATE, p, 0, seeded());
+    const jolt = (x: Float32Array): number => {
+      let most = 0;
+      for (let i = 2; i < x.length; i++) {
+        most = Math.max(most, Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]));
+      }
+      return most;
+    };
+    render(synth, 0.5);
+    const calm = jolt(render(synth, 0.5));
+    synth.set({ ...p, root: 6, chord: chordMask(0, 4, 7), cutoff: 1500 });
+    expect(jolt(render(synth, 0.5))).toBeLessThan(calm * 3);
+  });
+
+  it("stays finite and in range at the extremes", () => {
+    const loud = patch({
+      chord: 4095,
+      speed: 24,
+      sine: 1,
+      triangle: 1,
+      saw: 1,
+      pulse: 1,
+      noise: 1,
+      pulseWidth: 0.05,
+      detune: 100,
+      resonance: 1,
+      lfoRate: 12,
+      lfoDepth: 4,
+      width: 3,
+      drive: 1,
+      wow: 1,
+      spread: 1,
+    });
+    for (const filter of [0, 1, 2, 3]) {
+      const synth = new ShepardSynth(RATE, { ...loud, filter });
+      const x = render(synth, 0.4);
+      expect(x.every((v) => Math.abs(v) <= 1)).toBe(true);
+      expect(rms(x)).toBeGreaterThan(0.01);
+    }
+  });
+
+  it("is silent with every wave turned down", () => {
+    const synth = new ShepardSynth(RATE, patch({ sine: 0, saw: 0 }));
+    expect(rms(render(synth, 0.2))).toBe(0);
+  });
+});

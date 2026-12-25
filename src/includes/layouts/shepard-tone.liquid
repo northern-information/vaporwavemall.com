@@ -1,0 +1,44 @@
+---
+layout: base.liquid
+---
+<main id="sh-root-layout" class="sh-layout">
+  <div class="sh-stage">
+    <div class="sh-dial">
+      <canvas id="sh-canvas" class="sh-canvas" role="img" aria-label="Pitch spiral, one turn per octave. Drag to set the root note and the cutoff."></canvas>
+      <button id="sh-play" class="sh-play" type="button" aria-label="Play">
+        <svg class="sh-icon-play" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20"/></svg>
+        <svg class="sh-icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>
+      </button>
+    </div>
+    <p id="sh-error" class="sh-error" role="alert" hidden>The sound could not start. Try a current version of Chrome, Firefox or Safari.</p>
+    <button id="sh-hide" class="sh-hide" type="button">hide controls</button>
+  </div>
+  <aside class="sh-panel" aria-label="controls">
+    <header>
+      <h1>ＳＨＥＰＡＲＤ ＴＯＮＥ</h1>
+      <p>Always moving, never arriving. Drag the spiral: around for root, outward for cutoff.</p>
+    </header>
+    <section id="sh-motion">
+      <h2>motion</h2>
+      <div id="sh-dir" class="sh-row" role="group" aria-label="direction"></div>
+      <div id="sh-stride" class="sh-row" role="group" aria-label="glide, or jump by semitones"></div>
+    </section>
+    <section>
+      <h2>root</h2>
+      <div id="sh-root" class="sh-row sh-keys" role="group" aria-label="root note"></div>
+    </section>
+    <section>
+      <div class="sh-head">
+        <h2>chord</h2>
+        <select id="sh-chord-name" aria-label="chord"></select>
+      </div>
+      <div id="sh-chord" class="sh-row sh-keys" role="group" aria-label="chord intervals"></div>
+    </section>
+    <section id="sh-waves"><h2>waves</h2></section>
+    <section id="sh-filter">
+      <h2>filter</h2>
+      <div id="sh-filter-type" class="sh-row" role="group" aria-label="filter type"></div>
+    </section>
+    <section id="sh-tone"><h2>tone</h2></section>
+  </aside>
+</main>
