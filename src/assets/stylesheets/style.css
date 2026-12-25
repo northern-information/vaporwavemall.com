@@ -1522,3 +1522,261 @@ ol {
     display: none;
   }
 }
+
+/* shepard-tone */
+
+.vm-shepard-tone {
+  --sh-ink: #071412;
+  --sh-foam: #7fe3cf;
+  --sh-salmon: #ff8a7a;
+  --sh-cream: #f6ead2;
+  --sh-line: #24443e;
+  --sh-dim: #8fb0a8;
+  background: var(--sh-ink);
+  color: var(--sh-cream);
+
+  & :focus-visible {
+    outline: 2px solid var(--sh-cream);
+    outline-offset: 2px;
+  }
+}
+
+.sh-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  height: 100dvh;
+
+  &.sh-bare {
+    grid-template-columns: minmax(0, 1fr);
+
+    & .sh-panel {
+      display: none;
+    }
+  }
+}
+
+.sh-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+
+.sh-dial {
+  position: relative;
+  width: min(100%, 100dvh);
+  aspect-ratio: 1;
+}
+
+.sh-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sh-play {
+  position: absolute;
+  inset: 0;
+  width: 11%;
+  aspect-ratio: 1;
+  margin: auto;
+  padding: 2.5%;
+  border-radius: 50%;
+  cursor: pointer;
+
+  & svg {
+    fill: var(--sh-cream);
+  }
+
+  &:hover svg {
+    fill: var(--sh-salmon);
+  }
+
+  &:not(.sh-on) .sh-icon-stop,
+  &.sh-on .sh-icon-play {
+    display: none;
+  }
+}
+
+.sh-hide {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  padding: 0.25rem;
+  color: var(--sh-dim);
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--sh-cream);
+  }
+}
+
+/* out of the way of a stream, still there when the mouse goes looking */
+.sh-bare .sh-hide {
+  opacity: 0;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+.sh-error {
+  position: absolute;
+  top: 0.75rem;
+  max-width: 90%;
+  padding: 0.5rem 0.75rem;
+  background: var(--sh-salmon);
+  color: var(--sh-ink);
+  font-size: 13px;
+}
+
+.sh-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1.25rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--sh-line);
+  font-size: 12px;
+  line-height: 1.5;
+
+  & h1 {
+    font-size: 17px;
+    white-space: nowrap;
+  }
+
+  & header p {
+    margin-top: 0.25rem;
+    color: var(--sh-dim);
+  }
+
+  & section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  & h2 {
+    color: var(--sh-foam);
+  }
+
+  & select {
+    padding: 0.1rem 0.25rem;
+    border: 1px solid var(--sh-line);
+    background: var(--sh-ink);
+    color: var(--sh-cream);
+  }
+}
+
+.sh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sh-row {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.sh-btn {
+  height: 28px;
+  border: 1px solid var(--sh-line);
+  color: var(--sh-dim);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--sh-foam);
+    color: var(--sh-cream);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--sh-foam);
+    background: var(--sh-foam);
+    color: var(--sh-ink);
+  }
+
+  /* the note the glide is passing through */
+  &.sh-now {
+    box-shadow: 0 4px 0 -1px var(--sh-salmon);
+  }
+}
+
+#sh-stride .sh-btn:first-child {
+  min-width: 5rem;
+}
+
+.sh-slider {
+  display: grid;
+  grid-template-columns: 6.2rem 1fr 4.9rem;
+  gap: 0.6rem;
+  align-items: center;
+  min-height: 22px;
+
+  & output {
+    color: var(--sh-dim);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & input {
+    appearance: none;
+    width: 100%;
+    height: 22px;
+    background: linear-gradient(
+        to right,
+        var(--sh-foam) var(--sh-fill, 0%),
+        var(--sh-line) var(--sh-fill, 0%)
+      )
+      center / 100% 2px no-repeat;
+    cursor: pointer;
+  }
+
+  & input::-webkit-slider-thumb {
+    appearance: none;
+    width: 8px;
+    height: 16px;
+    background: var(--sh-cream);
+  }
+
+  & input::-moz-range-thumb {
+    width: 8px;
+    height: 16px;
+    border: 0;
+    border-radius: 0;
+    background: var(--sh-cream);
+  }
+}
+
+@media (max-width: 860px) {
+  .sh-layout,
+  .sh-layout.sh-bare {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .sh-stage {
+    padding-bottom: 2rem;
+  }
+
+  .sh-panel {
+    border-top: 1px solid var(--sh-line);
+    border-left: 0;
+  }
+
+  .sh-btn {
+    height: 40px;
+  }
+
+  .sh-slider,
+  .sh-slider input {
+    height: 34px;
+  }
+}
