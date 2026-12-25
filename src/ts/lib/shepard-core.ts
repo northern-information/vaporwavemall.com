@@ -72,7 +72,7 @@ export const SPECS = {
   wow: { min: 0, max: 1, value: 0.15 },
   spread: { min: 0, max: 1, value: 0.7 },
   space: { min: 0, max: 1, value: 0.35 },
-  volume: { min: 0, max: 1, value: 0.6 },
+  volume: { min: 0, max: 1, value: 0.75 },
 } satisfies Record<string, Spec>;
 
 export type ParamKey = keyof typeof SPECS;

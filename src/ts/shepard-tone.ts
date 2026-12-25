@@ -134,12 +134,13 @@ const syncRig = (jump = false): void => {
       : node.gain.setTargetAtTime(value, currentTime, 0.03);
   set(rig.dry, Math.cos((params.space * Math.PI) / 2));
   set(rig.wet, Math.sin((params.space * Math.PI) / 2) * 1.6);
-  set(rig.volume, params.volume ** 2);
+  // full volume runs into the limiter; the default sits a few dB below it
+  set(rig.volume, 1.9 * params.volume ** 2);
 };
 
 const setPlaying = (on: boolean): void => {
   playing = on;
-  // the silent preview takes over from wherever the sound left off
+  // the picture takes over from wherever the sound left off
   if (!on) motion = new Motion(params.root, motion.position);
   const button = $("sh-play");
   button.setAttribute("aria-label", on ? "Stop" : "Play");
@@ -156,7 +157,13 @@ const start = async (): Promise<void> => {
       rig = await buildRig();
       syncRig(true);
     }
-    await rig.ctx.resume();
+    // a blocked context can leave resume() pending forever: say so instead
+    await Promise.race([
+      rig.ctx.resume(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("audio did not start")), 3000),
+      ),
+    ]);
     rig.gate.gain.setTargetAtTime(1, rig.ctx.currentTime, 0.12);
     setPlaying(true);
   } catch (error) {
@@ -376,11 +383,15 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   steer(e);
 });
+// touching the spiral is asking to hear it (click, because a browser may not
+// count a touch's pointerdown as permission to play)
+canvas.addEventListener("click", () => {
+  if (!playing) void start();
+});
 canvas.addEventListener("pointermove", (e) => {
   if (canvas.hasPointerCapture(e.pointerId)) steer(e);
 });
 
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 let before = performance.now();
 let sounding = -1;
 
@@ -388,16 +399,15 @@ const tick = (time: number): void => {
   const seconds = Math.min(0.1, Math.max(0, (time - before) / 1000));
   before = time;
   if (!playing) {
-    // silent preview; with reduced motion the wheel waits for play
-    const idle = still.matches ? { ...params, dir: 0 } : params;
-    motion.advance(seconds, idle);
+    // no turning without sound: it only settles onto the root and waits
+    motion.advance(seconds, { ...params, dir: 0 });
     cutoffShown = params.cutoff;
   }
   spiral.draw({
     params,
     position: motion.position,
     cutoff: cutoffShown,
-    velocity: params.stride ? 0 : (params.dir * params.speed) / 12,
+    velocity: playing && !params.stride ? (params.dir * params.speed) / 12 : 0,
     analyser: playing && rig ? rig.analyser : null,
   });
   // mark the key the root is passing through right now
