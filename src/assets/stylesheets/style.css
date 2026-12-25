@@ -1594,6 +1594,19 @@ ol {
     fill: var(--sh-salmon);
   }
 
+  /* silent: the one thing to press */
+  &:not(.sh-on) {
+    background: var(--sh-salmon);
+
+    & svg {
+      fill: var(--sh-ink);
+    }
+
+    &:hover {
+      background: var(--sh-cream);
+    }
+  }
+
   &:not(.sh-on) .sh-icon-stop,
   &.sh-on .sh-icon-play {
     display: none;
