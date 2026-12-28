@@ -14,6 +14,11 @@ import {
   mod,
   toUnit,
 } from "../src/ts/lib/shepard-core";
+import {
+  MidiOut,
+  type MidiSettings,
+  chordNotes,
+} from "../src/ts/lib/shepard-midi";
 
 const RATE = 48000;
 
@@ -238,5 +243,123 @@ describe("shepard tone synth", () => {
   it("is silent with every wave turned down", () => {
     const synth = new ShepardSynth(RATE, patch({ sine: 0, saw: 0 }));
     expect(rms(render(synth, 0.2))).toBe(0);
+  });
+});
+
+describe("shepard tone midi", () => {
+  /** a pretend synth: which notes are sounding, and every message sent */
+  const listen = (settings: Partial<MidiSettings> = {}) => {
+    const sounding = new Set<string>();
+    const log: number[][] = [];
+    const out = new MidiOut(
+      (bytes) => {
+        log.push(bytes);
+        const key = `${bytes[0] & 15}:${bytes[1]}`;
+        if (bytes[0] >> 4 === 9) {
+          expect(sounding.has(key)).toBe(false);
+          sounding.add(key);
+        }
+        if (bytes[0] >> 4 === 8) expect(sounding.delete(key)).toBe(true);
+      },
+      { mode: "steps", channel: 0, voices: 64, ...settings },
+    );
+    return { out, sounding, log };
+  };
+  const pitches = (sounding: Set<string>): number[] =>
+    [...sounding].map((key) => Number(key.split(":")[1])).sort((a, b) => a - b);
+
+  it("puts A at 440 Hz on note 69, loudest by the bell's centre", () => {
+    const p = patch({ chord: chordMask(0), center: 440 });
+    const notes = chordNotes(9, p, 64);
+    expect([...notes.keys()].every((n) => n % 12 === 9)).toBe(true);
+    expect([...notes][0]).toEqual([69, 127]);
+  });
+
+  it("keeps the loudest notes when voices are limited", () => {
+    const p = patch({ chord: chordMask(0, 4, 7), center: 440 });
+    const few = [...chordNotes(0, p, 4).values()];
+    const all = [...chordNotes(0, p, 64).values()];
+    expect(few).toEqual(all.slice(0, 4));
+  });
+
+  it("moves the whole chord by a semitone per step, across the wrap", () => {
+    const { out, sounding } = listen();
+    const p = patch({ chord: chordMask(0, 4, 7) });
+    for (const step of [118, 119, 120, 1, 0, -1]) {
+      out.update(step / 12, p);
+      const root = mod(step, 12);
+      const heard = new Set(pitches(sounding).map((n) => mod(n - root, 12)));
+      expect(heard).toEqual(new Set([0, 4, 7]));
+    }
+  });
+
+  it("only sends when something changes", () => {
+    const { out, log } = listen();
+    out.update(1, patch({}));
+    const sent = log.length;
+    out.update(1.001, patch({}));
+    expect(log.length).toBe(sent);
+  });
+
+  it("adds and drops single notes when the chord is edited", () => {
+    const { out, sounding, log } = listen();
+    out.update(1, patch({ chord: chordMask(0, 7) }));
+    const before = log.length;
+    out.update(1, patch({ chord: chordMask(0, 4) }));
+    const changed = log.slice(before).map((bytes) => bytes[1] % 12);
+    expect(new Set(changed)).toEqual(new Set([4, 7]));
+    expect(new Set(pitches(sounding).map((n) => n % 12))).toEqual(
+      new Set([0, 4]),
+    );
+  });
+
+  it("bends smoothly, alternating two channels", () => {
+    const { out, log } = listen({ mode: "bend", channel: 15 });
+    const p = patch({ chord: chordMask(0) });
+    const bend = new Map<number, number>();
+    const heard: number[] = [];
+    let read = 0;
+    const channels = new Set<number>();
+    for (let i = 0; i <= 240; i++) {
+      out.update(4 + i / 960, p);
+      let note = NaN;
+      for (; read < log.length; read++) {
+        const [status, a, b] = log[read];
+        if (status >> 4 === 14) bend.set(status & 15, a + b * 128);
+        if (status >> 4 === 9 && a >= 60 && a < 72) {
+          note = a;
+          channels.add(status & 15);
+          expect(bend.has(status & 15)).toBe(true);
+          heard.push(note + ((bend.get(status & 15)! - 8192) / 8192) * 2);
+        }
+      }
+      if (!Number.isNaN(note)) {
+        expect(heard[heard.length - 1]).toBeCloseTo(60 + i / 80, 2);
+      }
+    }
+    expect(heard.length).toBe(4);
+    expect(channels).toEqual(new Set([15, 0]));
+  });
+
+  it("leaves nothing sounding after silence", () => {
+    for (const mode of ["steps", "bend"] as const) {
+      const { out, sounding } = listen({ mode });
+      for (let i = 0; i < 300; i++) out.update(i / 50, patch({}));
+      expect(sounding.size).toBeGreaterThan(0);
+      out.silence();
+      expect(sounding.size).toBe(0);
+    }
+  });
+
+  it("jumps a whole stride at once, with no notes in between", () => {
+    const motion = new Motion(0);
+    const p = patch({ root: 0, dir: 1, speed: 6, stride: 3 });
+    const steps = new Set<number>();
+    for (let i = 0; i < 375 * 3.1; i++) {
+      motion.advance(1 / 375, p);
+      steps.add(Math.round(motion.goal * 1200) / 100);
+    }
+    expect([...steps]).toEqual([0, 3, 6, 9, 12, 15, 18].slice(0, steps.size));
+    expect(steps.size).toBeGreaterThan(5);
   });
 });

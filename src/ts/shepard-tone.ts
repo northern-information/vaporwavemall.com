@@ -15,6 +15,7 @@ import {
   sanitize,
   toUnit,
 } from "./lib/shepard-core.js";
+import { MidiPanel } from "./lib/shepard-midi-panel.js";
 import { Spiral } from "./lib/shepard-spiral.js";
 
 const $ = <T extends HTMLElement>(id: string): T =>
@@ -22,6 +23,7 @@ const $ = <T extends HTMLElement>(id: string): T =>
 
 const params = decodeParams(location.hash.slice(1));
 const refreshers: (() => void)[] = [];
+const midi = new MidiPanel();
 
 // --- audio ---------------------------------------------------------------------
 
@@ -88,6 +90,8 @@ const buildRig = async (): Promise<Rig> => {
       if (!playing) return;
       motion.position = e.data.position;
       cutoffShown = e.data.cutoff;
+      // paced by the audio thread, so notes keep time in a background tab
+      midi.update(e.data.goal, params);
     };
 
     const room = new ConvolverNode(ctx, { buffer: roomImpulse(ctx) });
@@ -141,7 +145,10 @@ const syncRig = (jump = false): void => {
 const setPlaying = (on: boolean): void => {
   playing = on;
   // the picture takes over from wherever the sound left off
-  if (!on) motion = new Motion(params.root, motion.position);
+  if (!on) {
+    motion = new Motion(params.root, motion.position);
+    midi.silence();
+  }
   const button = $("sh-play");
   button.setAttribute("aria-label", on ? "Stop" : "Play");
   button.classList.toggle("sh-on", on);

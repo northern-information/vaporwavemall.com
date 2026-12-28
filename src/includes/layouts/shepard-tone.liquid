@@ -40,5 +40,29 @@ layout: base.liquid
       <div id="sh-filter-type" class="sh-row" role="group" aria-label="filter type"></div>
     </section>
     <section id="sh-tone"><h2>tone</h2></section>
+    <section>
+      <h2>midi out</h2>
+      <button id="sh-midi-connect" class="sh-btn" type="button">connect midi</button>
+      <div id="sh-midi-options" class="sh-midi" hidden>
+        <label for="sh-midi-port">output</label>
+        <select id="sh-midi-port"></select>
+        <label for="sh-midi-mode">motion</label>
+        <select id="sh-midi-mode">
+          <option value="steps">semitone steps</option>
+          <option value="bend">bend, on 2 channels</option>
+        </select>
+        <label for="sh-midi-channel">channel</label>
+        <select id="sh-midi-channel"></select>
+        <label for="sh-midi-voices">max notes</label>
+        <select id="sh-midi-voices">
+          <option>4</option>
+          <option>8</option>
+          <option selected>16</option>
+          <option>32</option>
+          <option>64</option>
+        </select>
+      </div>
+      <p id="sh-midi-status" class="sh-note" role="status"></p>
+    </section>
   </aside>
 </main>
