@@ -142,6 +142,8 @@ export const bell = (p: number, center: number, width: number): number => {
  * way round to a new root, and "hold" settles back onto the root note. */
 export class Motion {
   position: number;
+  /** where position is heading: already there when position is still easing */
+  goal: number;
   private anchor: number;
   private travel = 0;
   private velocity = 0;
@@ -153,6 +155,7 @@ export class Motion {
     this.anchor = this.nearest(root);
     // picking up mid-glide: carry on from here, don't snap to the root
     this.travel = position - this.anchor;
+    this.goal = position;
   }
 
   private nearest(root: number): number {
@@ -180,12 +183,14 @@ export class Motion {
     const moved = step
       ? Math.trunc(this.travel / step + Math.sign(this.travel) * 1e-9) * step
       : this.travel;
-    const goal = this.anchor + moved;
-    this.position += (goal - this.position) * (1 - Math.exp(-seconds / 0.04));
+    this.goal = this.anchor + moved;
+    this.position +=
+      (this.goal - this.position) * (1 - Math.exp(-seconds / 0.04));
     // shift everything together by a whole window: no partial notices
     const lap = Math.floor(this.position / OCTAVES) * OCTAVES;
     this.position -= lap;
     this.anchor -= lap;
+    this.goal -= lap;
   }
 }
 
@@ -498,6 +503,7 @@ export class ShepardSynth {
 /** What the worklet reports back, so the picture follows the sound. */
 export interface Telemetry {
   position: number;
+  goal: number;
   cutoff: number;
 }
 
@@ -534,6 +540,7 @@ if (typeof registerProcessor === "function") {
         if (this.blocks++ % 4 === 0) {
           const report: Telemetry = {
             position: this.synth.motion.position,
+            goal: this.synth.motion.goal,
             cutoff: this.synth.cutoffNow,
           };
           this.port.postMessage(report);

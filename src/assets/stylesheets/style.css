@@ -1722,6 +1722,21 @@ ol {
   }
 }
 
+.sh-midi {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr);
+  gap: 0.35rem 0.6rem;
+  align-items: center;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.sh-note {
+  color: var(--sh-dim);
+}
+
 #sh-stride .sh-btn:first-child {
   min-width: 5rem;
 }
