@@ -1523,28 +1523,51 @@ ol {
   }
 }
 
-/* shepard-tone */
+/* shepard-tone (The Metabasis), in the Circular Ruin look */
 
 .vm-shepard-tone {
-  --sh-ink: #071412;
-  --sh-foam: #7fe3cf;
-  --sh-salmon: #ff8a7a;
-  --sh-cream: #f6ead2;
-  --sh-line: #24443e;
-  --sh-dim: #8fb0a8;
-  background: var(--sh-ink);
-  color: var(--sh-cream);
+  --ruin-dark: #a30000;
+  --ruin-core: #f51700;
+  --ruin-aux: #fd3a21;
+  --ruin-light: #fd653f;
+  --decay-core: #ffb916;
+  --oxidation-0: #000000;
+  --oxidation-4: #0c0b0b;
+  --oxidation-8: #151413;
+  --oxidation-10: #1b1a18;
+  --oxidation-12: #201f1d;
+  --oxidation-16: #2b2926;
+  --oxidation-18: #312f2b;
+  --oxidation-28: #4c4843;
+  --oxidation-50: #878178;
+  --oxidation-64: #aaa49c;
+  --oxidation-80: #d2cdc6;
+  --oxidation-98: #fafaf9;
+  --sh-mono: "Fragment Mono", ui-monospace, monospace;
+  --sh-glow:
+    0 0 4px rgb(0 0 0 / 0.25), 0 0 2.25px var(--ruin-aux),
+    0 0 0.25px var(--ruin-core);
+
+  background: var(--oxidation-12);
+  color: var(--oxidation-64);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 
   & :focus-visible {
-    outline: 2px solid var(--sh-cream);
+    outline: 2px solid var(--oxidation-80);
     outline-offset: 2px;
   }
 }
 
 .sh-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1fr) 356px;
+  gap: 12px;
   height: 100dvh;
+  padding: 12px;
 
   &.sh-bare {
     grid-template-columns: minmax(0, 1fr);
@@ -1555,16 +1578,28 @@ ol {
   }
 }
 
+/* a recessed screen */
 .sh-stage {
   position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
+  min-height: 0;
+  container-type: size;
+  border: 1px solid var(--oxidation-10);
+  border-bottom-color: var(--oxidation-18);
+  border-radius: 16px;
+  background: linear-gradient(
+    308deg,
+    var(--oxidation-8),
+    var(--oxidation-4) 60%
+  );
+  box-shadow: inset 1px 1px 3px rgb(0 0 0 / 0.8);
 }
 
 .sh-dial {
   position: relative;
-  width: min(100%, 100dvh);
+  width: min(100cqw, 100cqh);
   aspect-ratio: 1;
 }
 
@@ -1587,23 +1622,26 @@ ol {
   cursor: pointer;
 
   & svg {
-    fill: var(--sh-cream);
+    fill: var(--ruin-light);
+    filter: drop-shadow(0 0 3px var(--ruin-aux));
   }
 
   &:hover svg {
-    fill: var(--sh-salmon);
+    fill: var(--oxidation-98);
   }
 
   /* silent: the one thing to press */
   &:not(.sh-on) {
-    background: var(--sh-salmon);
+    background: var(--ruin-core);
+    box-shadow: 0 0 24px rgb(245 23 0 / 0.4);
 
     & svg {
-      fill: var(--sh-ink);
+      fill: var(--oxidation-0);
+      filter: none;
     }
 
     &:hover {
-      background: var(--sh-cream);
+      background: var(--ruin-light);
     }
   }
 
@@ -1615,15 +1653,16 @@ ol {
 
 .sh-hide {
   position: absolute;
-  bottom: 0.75rem;
-  left: 0.75rem;
-  padding: 0.25rem;
-  color: var(--sh-dim);
-  font-size: 12px;
+  bottom: 8px;
+  left: 10px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--oxidation-50);
   cursor: pointer;
 
   &:hover {
-    color: var(--sh-cream);
+    background: rgb(255 244 226 / 0.04);
+    color: var(--oxidation-80);
   }
 }
 
@@ -1639,50 +1678,76 @@ ol {
 
 .sh-error {
   position: absolute;
-  top: 0.75rem;
+  top: 12px;
   max-width: 90%;
-  padding: 0.5rem 0.75rem;
-  background: var(--sh-salmon);
-  color: var(--sh-ink);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--ruin-core);
+  color: var(--oxidation-0);
   font-size: 13px;
+  font-weight: 600;
 }
+
+/* controls */
 
 .sh-panel {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
-  padding: 1.25rem;
+  gap: 12px;
+  /* room for the module shadows inside the scroll box */
+  margin: -12px -12px -12px 0;
+  padding: 12px 12px 12px 0;
   overflow-y: auto;
-  border-left: 1px solid var(--sh-line);
-  font-size: 12px;
-  line-height: 1.5;
+  scrollbar-color: var(--oxidation-28) transparent;
+}
+
+.sh-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sh-header {
+  padding: 4px 12px 2px;
 
   & h1 {
-    font-size: 17px;
-    white-space: nowrap;
+    color: var(--oxidation-98);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
   }
+}
 
-  & header p {
-    margin-top: 0.25rem;
-    color: var(--sh-dim);
-  }
+/* a raised plate, lit from the top left */
+.sh-module {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background:
+    linear-gradient(var(--oxidation-12), var(--oxidation-12)) padding-box,
+    linear-gradient(174deg, var(--oxidation-18), var(--oxidation-4)) border-box;
+  box-shadow: 0.5px 0.5px 6px rgb(0 0 0 / 0.66);
+}
 
-  & section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
+.sh-module h2,
+.sh-label,
+.sh-fields label {
+  color: var(--oxidation-64);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
 
-  & h2 {
-    color: var(--sh-foam);
-  }
-
-  & select {
-    padding: 0.1rem 0.25rem;
-    border: 1px solid var(--sh-line);
-    background: var(--sh-ink);
-    color: var(--sh-cream);
-  }
+.sh-module h2 {
+  font-size: 12px;
 }
 
 .sh-head {
@@ -1691,47 +1756,195 @@ ol {
   justify-content: space-between;
 }
 
-.sh-row {
+.sh-motion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  gap: 8px 12px;
+  align-content: center;
+
+  & > :last-child {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  & > .sh-tabs:first-child {
+    align-self: end;
+  }
+
+  & > .sh-tabs:nth-child(2) {
+    align-self: start;
+  }
+}
+
+.sh-tabs {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  gap: 2px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.2);
 }
 
-.sh-btn {
-  height: 28px;
-  border: 1px solid var(--sh-line);
-  color: var(--sh-dim);
+#sh-stride {
+  grid-template-columns: 2.2fr;
+}
+
+.sh-tab {
+  position: relative;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--oxidation-50);
+  font-weight: 500;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   cursor: pointer;
 
   &:hover {
-    border-color: var(--sh-foam);
-    color: var(--sh-cream);
+    color: var(--ruin-light);
   }
 
   &[aria-pressed="true"] {
-    border-color: var(--sh-foam);
-    background: var(--sh-foam);
-    color: var(--sh-ink);
+    background: var(--ruin-core);
+    color: var(--oxidation-0);
+    font-weight: 600;
   }
 
-  &:disabled {
-    border-color: var(--sh-line);
-    color: var(--sh-line);
-    cursor: default;
-  }
-
-  /* the note the glide is passing through */
-  &.sh-now {
-    box-shadow: 0 4px 0 -1px var(--sh-salmon);
+  &:focus-visible {
+    z-index: 1;
   }
 }
 
+.sh-keys {
+  gap: 1px;
+
+  & .sh-tab {
+    font-family: var(--sh-mono);
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+}
+
+#sh-root {
+  margin-bottom: 6px;
+
+  /* a light under the note the glide is passing through */
+  & .sh-now::after {
+    content: "";
+    position: absolute;
+    bottom: -7px;
+    left: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--decay-core);
+    box-shadow: 0 0 4px var(--decay-core);
+  }
+}
+
+/* knobs */
+
+.sh-knobs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 0;
+}
+
+.sh-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  & output {
+    color: var(--ruin-light);
+    font-family: var(--sh-mono);
+    line-height: 16px;
+    white-space: nowrap;
+    text-shadow: var(--sh-glow);
+  }
+}
+
+/* the socket */
+.sh-knob-face {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(
+    308deg,
+    var(--oxidation-4) 17%,
+    var(--oxidation-16)
+  );
+  box-shadow:
+    inset 0.25px 0.25px 1px rgb(0 0 0 / 0.8),
+    2px 2px 6px rgb(0 0 0 / 0.25);
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  /* there for the keyboard and screen readers; the drag is ours */
+  & input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--oxidation-80);
+    outline-offset: 3px;
+  }
+
+  & svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+    filter: drop-shadow(0 0 2px rgb(245 23 0 / 0.7))
+      drop-shadow(0 0 6px rgb(245 23 0 / 0.45));
+  }
+
+  & circle {
+    fill: none;
+    stroke: var(--ruin-core);
+    stroke-width: 4.3;
+  }
+}
+
+.sh-knob-cap {
+  position: absolute;
+  inset: 2px;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.6' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.1 -.5'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)'/%3E%3C/svg%3E"),
+    #252421;
+  box-shadow:
+    inset 0.5px 0.5px 0.5px var(--oxidation-28),
+    inset -0.5px -0.5px 0.5px var(--oxidation-10);
+}
+
+/* a dimple: its shadow stays put while it travels, as the light does */
+.sh-knob-divot {
+  position: absolute;
+  inset: 0;
+  width: 16px;
+  height: 16px;
+  margin: auto;
+  border-radius: 50%;
+  box-shadow:
+    inset 1px 2px 6px rgb(0 0 0 / 0.75),
+    inset -1px -1px 4px rgb(255 255 255 / 0.1);
+}
+
+/* fields and buttons */
+
 .sh-fields {
   display: grid;
-  grid-template-columns: 6.2rem minmax(0, 1fr);
-  gap: 0.35rem 0.6rem;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 6px 12px;
   align-items: center;
 
   &[hidden] {
@@ -1739,53 +1952,75 @@ ol {
   }
 }
 
-.sh-note {
-  color: var(--sh-dim);
+.sh-module select {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--oxidation-8);
+  color: var(--ruin-light);
+  font-family: var(--sh-mono);
+  cursor: pointer;
+
+  & option {
+    background: var(--oxidation-8);
+    color: var(--oxidation-80);
+  }
 }
 
-#sh-stride .sh-btn:first-child {
-  min-width: 5rem;
-}
-
-.sh-slider {
+.sh-actions {
   display: grid;
-  grid-template-columns: 6.2rem 1fr 4.9rem;
-  gap: 0.6rem;
-  align-items: center;
-  min-height: 22px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
 
-  & output {
-    color: var(--sh-dim);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
+.sh-action {
+  height: 32px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.2);
+  color: var(--oxidation-80);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(245 23 0 / 0.12);
+    color: var(--ruin-light);
   }
 
-  & input {
-    appearance: none;
-    width: 100%;
-    height: 22px;
-    background: linear-gradient(
-        to right,
-        var(--sh-foam) var(--sh-fill, 0%),
-        var(--sh-line) var(--sh-fill, 0%)
-      )
-      center / 100% 2px no-repeat;
-    cursor: pointer;
+  &:disabled {
+    background: rgb(0 0 0 / 0.2);
+    color: var(--oxidation-50);
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.sh-note:empty {
+  display: none;
+}
+
+@media (max-width: 1319px) {
+  /* one column: sound first, then MIDI and export */
+  .sh-column {
+    display: contents;
   }
 
-  & input::-webkit-slider-thumb {
-    appearance: none;
-    width: 8px;
-    height: 16px;
-    background: var(--sh-cream);
+  .sh-midi {
+    order: 1;
   }
 
-  & input::-moz-range-thumb {
-    width: 8px;
-    height: 16px;
-    border: 0;
-    border-radius: 0;
-    background: var(--sh-cream);
+  .sh-export {
+    order: 2;
+  }
+}
+
+@media (min-width: 1320px) {
+  .sh-layout:not(.sh-bare) {
+    grid-template-columns: minmax(0, 1fr) 692px;
+  }
+
+  .sh-panel {
+    flex-direction: row;
   }
 }
 
@@ -1797,20 +2032,22 @@ ol {
   }
 
   .sh-stage {
-    padding-bottom: 2rem;
+    aspect-ratio: 1 / 1.08;
+  }
+
+  .sh-dial {
+    align-self: start;
   }
 
   .sh-panel {
-    border-top: 1px solid var(--sh-line);
-    border-left: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
   }
 
-  .sh-btn {
+  .sh-tab,
+  .sh-module select,
+  .sh-action {
     height: 40px;
-  }
-
-  .sh-slider,
-  .sh-slider input {
-    height: 34px;
   }
 }

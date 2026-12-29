@@ -12,10 +12,22 @@ import {
   mod,
 } from "./shepard-core.js";
 
-const INK = "#071412";
-const FOAM = "127, 227, 207";
-const SALMON = "255, 138, 122";
-const CREAM = "246, 234, 210";
+/** quiet to loud, for the spectrum */
+const EMBER: [number, number, number][] = [
+  [245, 23, 0],
+  [253, 101, 63],
+  [255, 137, 82],
+];
+const RED = "253, 101, 63";
+const AMBER = "255, 185, 22";
+const BONE = "233, 230, 226";
+
+const ember = (level: number): string => {
+  const at = Math.min(0.999, level) * (EMBER.length - 1);
+  const from = EMBER[Math.floor(at)];
+  const to = EMBER[Math.floor(at) + 1];
+  return from.map((c, i) => c + (to[i] - c) * (at % 1)).join(", ");
+};
 
 const PER_TURN = 120;
 const POINTS = OCTAVES * PER_TURN;
@@ -74,8 +86,8 @@ export class Spiral {
 
   draw(frame: Frame): void {
     const { ctx, size } = this;
-    ctx.fillStyle = INK;
-    ctx.fillRect(0, 0, size, size);
+    // the screen behind shows through
+    ctx.clearRect(0, 0, size, size);
     if (!size) return;
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
@@ -99,13 +111,13 @@ export class Spiral {
     ctx.beginPath();
     for (const p of heads) ctx.lineTo(...this.at(p, rim));
     ctx.closePath();
-    ctx.strokeStyle = `rgba(${SALMON}, 0.55)`;
+    ctx.strokeStyle = `rgba(${AMBER}, 0.4)`;
     ctx.lineWidth = 1.25;
     ctx.stroke();
-    ctx.fillStyle = `rgba(${SALMON}, 0.05)`;
+    ctx.fillStyle = `rgba(${AMBER}, 0.025)`;
     ctx.fill();
 
-    ctx.font = `${Math.max(11, size * 0.02)}px ui-monospace, Menlo, monospace`;
+    ctx.font = `${Math.max(11, size * 0.02)}px 'Fragment Mono', ui-monospace, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     NOTES.forEach((name, i) => {
@@ -113,7 +125,7 @@ export class Spiral {
         ...heads.map((p) => Math.abs(mod(p - i / 12 + 0.5, 1) - 0.5) * 12),
       );
       const lit = Math.max(0, 1 - gap);
-      ctx.fillStyle = `rgba(${CREAM}, ${0.45 + 0.55 * lit})`;
+      ctx.fillStyle = `rgba(${BONE}, ${0.5 + 0.5 * lit})`;
       ctx.fillText(name, ...this.at(i / 12, size * 0.474));
     });
   }
@@ -154,7 +166,9 @@ export class Spiral {
     }
     shades.forEach((path, shade) => {
       const level = shade / SHADES;
-      ctx.strokeStyle = `rgba(${FOAM}, ${0.16 + 0.74 * level ** 1.5})`;
+      ctx.strokeStyle = shade
+        ? `rgba(${ember(level)}, ${0.25 + 0.75 * level ** 1.5})`
+        : `rgba(${BONE}, 0.12)`;
       ctx.lineWidth = 0.75 + size * 0.016 * level ** 2;
       ctx.stroke(path);
     });
@@ -167,7 +181,7 @@ export class Spiral {
     ctx.beginPath();
     for (let i = -30; i <= 30; i++) ctx.lineTo(...this.at(p + i / 60));
     ctx.setLineDash([2, 6]);
-    ctx.strokeStyle = `rgba(${CREAM}, 0.6)`;
+    ctx.strokeStyle = `rgba(${BONE}, 0.55)`;
     ctx.lineWidth = 1.25;
     ctx.stroke();
     ctx.setLineDash([]);
@@ -180,7 +194,7 @@ export class Spiral {
     const tail = Math.max(-0.3, Math.min(0.3, velocity * 0.9));
 
     for (const tone of this.tones(frame)) {
-      const color = tone === 0 ? SALMON : CREAM;
+      const color = tone === 0 ? AMBER : BONE;
       for (let layer = 0; layer < OCTAVES; layer++) {
         const p = mod(position + tone / 12 + layer, OCTAVES);
         const loud = bell(p, center, params.width);
@@ -228,7 +242,7 @@ export class Spiral {
       ctx.lineTo(c + d * Math.cos(angle), c + d * Math.sin(angle));
     }
     ctx.closePath();
-    ctx.strokeStyle = `rgba(${SALMON}, 0.9)`;
+    ctx.strokeStyle = `rgba(${RED}, 0.95)`;
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }

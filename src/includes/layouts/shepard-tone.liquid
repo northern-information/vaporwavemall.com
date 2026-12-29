@@ -1,5 +1,7 @@
 ---
 layout: base.liquid
+googleFonts: true
+googleFontFamily: Fragment+Mono
 ---
 <main id="sh-root-layout" class="sh-layout">
   <div class="sh-stage">
@@ -10,79 +12,90 @@ layout: base.liquid
         <svg class="sh-icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/></svg>
       </button>
     </div>
-    <p id="sh-error" class="sh-error" role="alert" hidden>The sound could not start. Press play again, or try a current version of Chrome, Firefox or Safari.</p>
-    <button id="sh-hide" class="sh-hide" type="button">hide controls</button>
+    <p id="sh-error" class="sh-error" role="alert" hidden>The sound could not start. Press play again, or try a current version of Chrome, Firefox, or Safari.</p>
+    <button id="sh-hide" class="sh-hide" type="button">Hide Controls</button>
   </div>
-  <aside class="sh-panel" aria-label="controls">
-    <header>
-      <h1>ＳＨＥＰＡＲＤ ＴＯＮＥ</h1>
-      <p>Always moving, never arriving. Press play, or click the spiral. Drag the spiral: around for root, outward for cutoff.</p>
-    </header>
-    <section id="sh-motion">
-      <h2>motion</h2>
-      <div id="sh-dir" class="sh-row" role="group" aria-label="direction"></div>
-      <div id="sh-stride" class="sh-row" role="group" aria-label="glide, or jump by semitones"></div>
-    </section>
-    <section>
-      <h2>root</h2>
-      <div id="sh-root" class="sh-row sh-keys" role="group" aria-label="root note"></div>
-    </section>
-    <section>
-      <div class="sh-head">
-        <h2>chord</h2>
-        <select id="sh-chord-name" aria-label="chord"></select>
-      </div>
-      <div id="sh-chord" class="sh-row sh-keys" role="group" aria-label="chord intervals"></div>
-    </section>
-    <section id="sh-waves"><h2>waves</h2></section>
-    <section id="sh-filter">
-      <h2>filter</h2>
-      <div id="sh-filter-type" class="sh-row" role="group" aria-label="filter type"></div>
-    </section>
-    <section id="sh-tone"><h2>tone</h2></section>
-    <section>
-      <h2>midi</h2>
-      <button id="sh-midi-connect" class="sh-btn" type="button">connect midi</button>
-      <div id="sh-midi-output" class="sh-fields" hidden>
-        <label for="sh-midi-port">output</label>
-        <select id="sh-midi-port"></select>
-      </div>
-      <div class="sh-fields">
-        <label for="sh-midi-mode">motion</label>
-        <select id="sh-midi-mode">
-          <option value="steps">semitone steps</option>
-          <option value="bend">bend, on 2 channels</option>
-        </select>
-        <label for="sh-midi-channel">channel</label>
-        <select id="sh-midi-channel"></select>
-        <label for="sh-midi-voices">max notes</label>
-        <select id="sh-midi-voices">
-          <option>4</option>
-          <option>8</option>
-          <option selected>16</option>
-          <option>32</option>
-          <option>64</option>
-        </select>
-      </div>
-      <p id="sh-midi-status" class="sh-note" role="status"></p>
-    </section>
-    <section>
-      <h2>export</h2>
-      <div class="sh-fields">
-        <label for="sh-export-length">length</label>
-        <select id="sh-export-length">
-          <option value="10">10 seconds</option>
-          <option value="30" selected>30 seconds</option>
-          <option value="60">1 minute</option>
-          <option value="120">2 minutes</option>
-          <option value="300">5 minutes</option>
-        </select>
-      </div>
-      <div class="sh-row">
-        <button id="sh-export-wav" class="sh-btn" type="button">export wav</button>
-        <button id="sh-export-midi" class="sh-btn" type="button">export midi</button>
-      </div>
-      <p id="sh-export-status" class="sh-note" role="status"></p>
-    </section>
+  <aside class="sh-panel" aria-label="Controls">
+    <div class="sh-column">
+      <header class="sh-header">
+        <h1>The Metabasis</h1>
+        <p>Always moving, never arriving. Press play, or click the spiral. Drag it around for root, outward for cutoff.</p>
+      </header>
+      <section class="sh-module">
+        <h2>Motion</h2>
+        <div class="sh-motion">
+          <div id="sh-dir" class="sh-tabs" role="group" aria-label="Direction"></div>
+          <div id="sh-stride" class="sh-tabs" role="group" aria-label="Glide, or jump by semitones"></div>
+          <div id="sh-motion-knobs"></div>
+        </div>
+      </section>
+      <section class="sh-module">
+        <h2>Root</h2>
+        <div id="sh-root" class="sh-tabs sh-keys" role="group" aria-label="Root note"></div>
+        <div class="sh-head">
+          <h2>Chord</h2>
+          <select id="sh-chord-name" aria-label="Chord"></select>
+        </div>
+        <div id="sh-chord" class="sh-tabs sh-keys" role="group" aria-label="Chord intervals"></div>
+      </section>
+      <section class="sh-module sh-midi">
+        <h2>MIDI</h2>
+        <button id="sh-midi-connect" class="sh-action" type="button">Connect MIDI</button>
+        <div id="sh-midi-output" class="sh-fields" hidden>
+          <label for="sh-midi-port">Output</label>
+          <select id="sh-midi-port"></select>
+        </div>
+        <div class="sh-fields">
+          <label for="sh-midi-mode">Motion</label>
+          <select id="sh-midi-mode">
+            <option value="steps">Semitone Steps</option>
+            <option value="bend">Bend, on 2 Channels</option>
+          </select>
+          <label for="sh-midi-channel">Channel</label>
+          <select id="sh-midi-channel"></select>
+          <label for="sh-midi-voices">Max Notes</label>
+          <select id="sh-midi-voices">
+            <option>4</option>
+            <option>8</option>
+            <option selected>16</option>
+            <option>32</option>
+            <option>64</option>
+          </select>
+        </div>
+        <p id="sh-midi-status" class="sh-note" role="status"></p>
+      </section>
+    </div>
+    <div class="sh-column">
+      <section class="sh-module">
+        <h2>Waves</h2>
+        <div id="sh-waves" class="sh-knobs"></div>
+      </section>
+      <section class="sh-module">
+        <h2>Filter</h2>
+        <div id="sh-filter-type" class="sh-tabs" role="group" aria-label="Filter type"></div>
+        <div id="sh-filter" class="sh-knobs"></div>
+      </section>
+      <section class="sh-module">
+        <h2>Tone</h2>
+        <div id="sh-tone" class="sh-knobs"></div>
+      </section>
+      <section class="sh-module sh-export">
+        <div class="sh-head">
+          <h2>Export</h2>
+          <select id="sh-export-length" aria-label="Export length">
+            <option value="10">10 Seconds</option>
+            <option value="30" selected>30 Seconds</option>
+            <option value="60">1 Minute</option>
+            <option value="120">2 Minutes</option>
+            <option value="300">5 Minutes</option>
+          </select>
+        </div>
+        <div class="sh-actions">
+          <button id="sh-export-wav" class="sh-action" type="button">Export WAV</button>
+          <button id="sh-export-midi" class="sh-action" type="button">Export MIDI</button>
+        </div>
+        <p id="sh-export-status" class="sh-note" role="status"></p>
+      </section>
+    </div>
   </aside>
 </main>

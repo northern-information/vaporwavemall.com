@@ -16,11 +16,11 @@ export const EXPORT_RATE = 48000;
 const ascii = (text: string): number[] =>
   [...text].map((c) => c.charCodeAt(0) & 127);
 
-/** e.g. shepard-tone-Csharp-minor-9-30s */
+/** e.g. the-metabasis-Csharp-minor-9-30s */
 export const exportName = (params: Params, seconds: number): string => {
   const chord = CHORDS.find(([, mask]) => mask === params.chord)?.[0];
   const root = NOTES[params.root].replace("♯", "sharp");
-  return ["shepard-tone", root, chord ?? "custom", `${seconds}s`]
+  return ["the-metabasis", root, chord ?? "custom", `${seconds}s`]
     .join("-")
     .replace(/ /g, "-");
 };
@@ -142,7 +142,7 @@ export const encodeMidi = (
   ];
   const tracks = [...events.values()].map((list, i) =>
     track(
-      i ? `shepard tone ${i + 1}` : "shepard tone",
+      i ? `The Metabasis ${i + 1}` : "The Metabasis",
       i ? list : [...tempo, ...list],
       end,
     ),
