@@ -13,6 +13,7 @@ import {
   fromUnit,
   mod,
   sanitize,
+  spec,
   toUnit,
 } from "./lib/shepard-core.js";
 import {
@@ -310,43 +311,99 @@ const change = (key: ParamKey, value: number): void => {
   }, 250);
 };
 
+const headline = (text: string): string =>
+  text.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
 const percent = (v: number): string => `${Math.round(v * 100)}%`;
 const hertz = (v: number): string =>
   v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`;
 const octaves = (v: number): string => `${v.toFixed(1)} oct`;
 
-const slider = (
+const SVG = "http://www.w3.org/2000/svg";
+/** The painted size of a knob, and its travel, from 7:30 round to 4:30. */
+const KNOB = 54;
+const KNOB_START = 135;
+const KNOB_SWEEP = 270;
+/** Pixels of drag from one end to the other; shift makes it finer. */
+const KNOB_DRAG = 180;
+
+/** A knob drawn over a real range input, which handles keys and focus. */
+const knob = (
   parent: string,
   key: ParamKey,
   label: string,
   format: (v: number) => string = percent,
+  name = label,
 ): void => {
   const row = document.createElement("label");
-  row.className = "sh-slider";
-  const name = document.createElement("span");
-  name.textContent = label;
+  row.className = "sh-knob";
+  const text = document.createElement("span");
+  text.className = "sh-label";
+  text.textContent = label;
+
+  const face = document.createElement("span");
+  face.className = "sh-knob-face";
   const input = document.createElement("input");
   input.type = "range";
   input.min = "0";
   input.max = "1";
-  input.step = "0.001";
+  input.step = "0.01";
+  input.setAttribute("aria-label", name);
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", `0 0 ${KNOB} ${KNOB}`);
+  const arc = document.createElementNS(SVG, "circle");
+  arc.setAttribute("cx", String(KNOB / 2));
+  arc.setAttribute("cy", String(KNOB / 2));
+  arc.setAttribute("r", String(KNOB / 2 - 3));
+  arc.setAttribute("pathLength", "360");
+  arc.setAttribute(
+    "transform",
+    `rotate(${KNOB_START} ${KNOB / 2} ${KNOB / 2})`,
+  );
+  svg.append(arc);
+  const cap = document.createElement("span");
+  cap.className = "sh-knob-cap";
+  const divot = document.createElement("span");
+  divot.className = "sh-knob-divot";
+  cap.append(divot);
+  face.append(input, svg, cap);
+
   const output = document.createElement("output");
-  row.append(name, input, output);
+  row.append(text, face, output);
   $(parent).append(row);
 
   input.addEventListener("input", () =>
     change(key, fromUnit(key, Number(input.value))),
   );
+
+  let unit = 0;
+  let lastY = 0;
+  face.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    face.setPointerCapture(e.pointerId);
+    unit = toUnit(key, params[key]);
+    lastY = e.clientY;
+  });
+  face.addEventListener("pointermove", (e) => {
+    if (!face.hasPointerCapture(e.pointerId)) return;
+    const travel = ((lastY - e.clientY) / KNOB_DRAG) * (e.shiftKey ? 0.2 : 1);
+    lastY = e.clientY;
+    unit = Math.max(0, Math.min(1, unit + travel));
+    change(key, fromUnit(key, unit));
+  });
+  face.addEventListener("dblclick", () => change(key, spec(key).value));
+
   refreshers.push(() => {
-    const unit = toUnit(key, params[key]);
-    // leave the thumb alone while it is the thing being dragged
-    if (Math.abs(Number(input.value) - unit) > 0.001) {
-      input.value = String(unit);
-    }
-    input.style.setProperty("--sh-fill", `${unit * 100}%`);
-    const text = format(params[key]);
-    input.setAttribute("aria-valuetext", text);
-    output.textContent = text;
+    const at = toUnit(key, params[key]);
+    input.value = String(at);
+    arc.setAttribute("stroke-dasharray", `${at * KNOB_SWEEP} 360`);
+    arc.style.visibility = at > 0.002 ? "" : "hidden";
+    const angle = ((KNOB_START + at * KNOB_SWEEP) * Math.PI) / 180;
+    const reach = KNOB / 4 - 2;
+    divot.style.translate = `${reach * Math.cos(angle)}px ${reach * Math.sin(angle)}px`;
+    const readout = format(params[key]);
+    input.setAttribute("aria-valuetext", readout);
+    output.textContent = readout;
   });
 };
 
@@ -359,7 +416,7 @@ const buttons = (
   labels.map((label, i) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "sh-btn";
+    button.className = "sh-tab";
     button.textContent = label;
     button.addEventListener("click", () => press(i));
     $(parent).append(button);
@@ -372,18 +429,18 @@ const buttons = (
 const DIRECTIONS = [-1, 0, 1];
 buttons(
   "sh-dir",
-  ["↓ fall", "hold", "↑ rise"],
+  ["Fall", "Hold", "Rise"],
   (i) => params.dir === DIRECTIONS[i],
   (i) => change("dir", DIRECTIONS[i]),
 );
-slider("sh-motion", "speed", "speed", (v) => `${v.toFixed(2)} st/s`);
+knob("sh-motion-knobs", "speed", "Speed", (v) => `${v.toFixed(2)} st/s`);
 buttons(
   "sh-stride",
-  ["glide", "1", "2", "3", "4", "5", "6"],
+  ["Glide", "1", "2", "3", "4", "5", "6"],
   (i) => params.stride === i,
   (i) => change("stride", i),
 ).forEach((button, i) => {
-  if (i) button.setAttribute("aria-label", `jump ${i} semitones at a time`);
+  if (i) button.setAttribute("aria-label", `Jump ${i} semitones at a time`);
 });
 
 const rootKeys = buttons(
@@ -404,9 +461,9 @@ buttons(
 );
 const chordSelect = $<HTMLSelectElement>("sh-chord-name");
 for (const [name, mask] of CHORDS) {
-  chordSelect.add(new Option(name, String(mask)));
+  chordSelect.add(new Option(headline(name), String(mask)));
 }
-const custom = new Option("custom", "");
+const custom = new Option("Custom", "");
 custom.disabled = true;
 chordSelect.add(custom);
 chordSelect.addEventListener("change", () =>
@@ -417,39 +474,39 @@ refreshers.push(() => {
   chordSelect.value = known ? String(params.chord) : "";
 });
 
-slider("sh-waves", "sine", "sine");
-slider("sh-waves", "triangle", "triangle");
-slider("sh-waves", "saw", "saw");
-slider("sh-waves", "pulse", "pulse");
-slider("sh-waves", "pulseWidth", "pulse width");
-slider("sh-waves", "noise", "noise");
-slider("sh-waves", "detune", "detune", (v) => `${v.toFixed(1)} ct`);
+knob("sh-waves", "sine", "Sine");
+knob("sh-waves", "triangle", "Triangle");
+knob("sh-waves", "saw", "Saw");
+knob("sh-waves", "pulse", "Pulse");
+knob("sh-waves", "pulseWidth", "Width", percent, "Pulse width");
+knob("sh-waves", "noise", "Noise");
+knob("sh-waves", "detune", "Detune", (v) => `${v.toFixed(1)} ct`);
 
 buttons(
   "sh-filter-type",
-  FILTERS,
+  FILTERS.map(headline),
   (i) => params.filter === i,
   (i) => change("filter", i),
 );
-slider("sh-filter", "cutoff", "cutoff", hertz);
-slider("sh-filter", "resonance", "resonance");
-slider("sh-filter", "lfoDepth", "sweep", octaves);
-slider("sh-filter", "lfoRate", "sweep rate", (v) => `${v.toFixed(2)} Hz`);
+knob("sh-filter", "cutoff", "Cutoff", hertz);
+knob("sh-filter", "resonance", "Reso", percent, "Resonance");
+knob("sh-filter", "lfoDepth", "Sweep", octaves);
+knob("sh-filter", "lfoRate", "Rate", (v) => `${v.toFixed(2)} Hz`, "Sweep rate");
 
-slider("sh-tone", "center", "register", hertz);
-slider("sh-tone", "width", "bell width", octaves);
-slider("sh-tone", "drive", "drive");
-slider("sh-tone", "wow", "tape wow");
-slider("sh-tone", "spread", "stereo");
-slider("sh-tone", "space", "space");
-slider("sh-tone", "volume", "volume");
+knob("sh-tone", "center", "Register", hertz);
+knob("sh-tone", "width", "Bell", octaves, "Bell width");
+knob("sh-tone", "drive", "Drive");
+knob("sh-tone", "wow", "Wow", percent, "Tape wow");
+knob("sh-tone", "spread", "Stereo");
+knob("sh-tone", "space", "Space");
+knob("sh-tone", "volume", "Volume");
 
 $("sh-play").addEventListener("click", toggle);
 
 const root = $("sh-root-layout");
 const togglePanel = (): void => {
   const bare = root.classList.toggle("sh-bare");
-  $("sh-hide").textContent = bare ? "show controls" : "hide controls";
+  $("sh-hide").textContent = bare ? "Show Controls" : "Hide Controls";
 };
 $("sh-hide").addEventListener("click", togglePanel);
 

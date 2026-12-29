@@ -490,6 +490,6 @@ describe("shepard tone export", () => {
 
   it("names files after the patch", () => {
     const p = patch({ root: 1 });
-    expect(exportName(p, 30)).toBe("shepard-tone-Csharp-minor-9-30s");
+    expect(exportName(p, 30)).toBe("the-metabasis-Csharp-minor-9-30s");
   });
 });
