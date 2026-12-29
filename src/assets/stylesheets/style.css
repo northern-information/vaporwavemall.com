@@ -1716,13 +1716,19 @@ ol {
     color: var(--sh-ink);
   }
 
+  &:disabled {
+    border-color: var(--sh-line);
+    color: var(--sh-line);
+    cursor: default;
+  }
+
   /* the note the glide is passing through */
   &.sh-now {
     box-shadow: 0 4px 0 -1px var(--sh-salmon);
   }
 }
 
-.sh-midi {
+.sh-fields {
   display: grid;
   grid-template-columns: 6.2rem minmax(0, 1fr);
   gap: 0.35rem 0.6rem;
