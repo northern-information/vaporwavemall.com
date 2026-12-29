@@ -15,6 +15,13 @@ import {
   toUnit,
 } from "../src/ts/lib/shepard-core";
 import {
+  EXPORT_RATE,
+  encodeMidi,
+  encodeWav,
+  exportName,
+  peakGain,
+} from "../src/ts/lib/shepard-export";
+import {
   MidiOut,
   type MidiSettings,
   chordNotes,
@@ -361,5 +368,128 @@ describe("shepard tone midi", () => {
     }
     expect([...steps]).toEqual([0, 3, 6, 9, 12, 15, 18].slice(0, steps.size));
     expect(steps.size).toBeGreaterThan(5);
+  });
+});
+
+describe("shepard tone export", () => {
+  const text = (bytes: Uint8Array, at: number, n = 4): string =>
+    String.fromCharCode(...bytes.subarray(at, at + n));
+
+  /** a small, strict .mid reader */
+  const readMidi = (bytes: Uint8Array) => {
+    const view = new DataView(bytes.buffer);
+    expect(text(bytes, 0)).toBe("MThd");
+    const [format, count, ppq] = [8, 10, 12].map((at) => view.getUint16(at));
+    const tracks = [];
+    let at = 14;
+    for (let t = 0; t < count; t++) {
+      expect(text(bytes, at)).toBe("MTrk");
+      const end = at + 8 + view.getUint32(at + 4);
+      at += 8;
+      const events: { tick: number; bytes: number[] }[] = [];
+      let tick = 0;
+      const variable = (): number => {
+        let value = 0;
+        for (;;) {
+          const byte = bytes[at++];
+          value = value * 128 + (byte & 127);
+          if (byte < 128) return value;
+        }
+      };
+      while (at < end) {
+        tick += variable();
+        const status = bytes[at];
+        expect(status).toBeGreaterThan(127);
+        const from = at;
+        if (status === 0xff) {
+          at += 2;
+          const length = variable();
+          at += length;
+        } else {
+          at += 3;
+        }
+        events.push({ tick, bytes: [...bytes.subarray(from, at)] });
+      }
+      expect(at).toBe(end);
+      expect(events[events.length - 1].bytes).toEqual([0xff, 0x2f, 0]);
+      tracks.push(events);
+    }
+    expect(at).toBe(bytes.length);
+    return { format, ppq, tracks };
+  };
+  const settings: MidiSettings = { mode: "steps", channel: 2, voices: 16 };
+
+  it("writes a 24-bit wav that reads back", () => {
+    const left = Float32Array.of(0, 0.5, -0.5, 1, -1);
+    const right = Float32Array.of(0.25, 0, 0, 2, -2);
+    const bytes = encodeWav([left, right], EXPORT_RATE);
+    const view = new DataView(bytes.buffer);
+    expect(text(bytes, 0) + text(bytes, 8, 8)).toBe("RIFFWAVEfmt ");
+    expect(view.getUint32(4, true)).toBe(bytes.length - 8);
+    expect(view.getUint16(22, true)).toBe(2);
+    expect(view.getUint32(24, true)).toBe(48000);
+    expect(view.getUint32(28, true)).toBe(48000 * 6);
+    expect(view.getUint16(34, true)).toBe(24);
+    expect(view.getUint32(40, true)).toBe(30);
+    const sample = (i: number): number =>
+      ((bytes[44 + i * 3] << 8) |
+        (bytes[45 + i * 3] << 16) |
+        (bytes[46 + i * 3] << 24)) /
+      2 ** 31;
+    [0, 0.25, 0.5, 0, -0.5, 0, 1, 1, -1, -1].forEach((x, i) =>
+      expect(sample(i)).toBeCloseTo(x, 5),
+    );
+  });
+
+  it("levels the peak to -1 dBFS and leaves silence alone", () => {
+    expect(peakGain([Float32Array.of(0.1, -0.2)]) * 0.2).toBeCloseTo(0.891, 3);
+    expect(peakGain([new Float32Array(4)])).toBe(1);
+  });
+
+  it("writes a one-track midi file of the right length", () => {
+    const p = patch({ root: 0, dir: 1, speed: 2, chord: chordMask(0, 7) });
+    const { format, ppq, tracks } = readMidi(encodeMidi(p, settings, 10));
+    expect([format, ppq, tracks.length]).toEqual([0, 960, 1]);
+    const [events] = tracks;
+    // 120 bpm: two beats a second
+    expect(events[events.length - 1].tick).toBe(10 * 2 * 960);
+    const held = new Set<number>();
+    const attacks = new Set<number>();
+    for (const { tick, bytes } of events) {
+      if (bytes[0] === 0x92) {
+        expect(held.has(bytes[1])).toBe(false);
+        held.add(bytes[1]);
+        attacks.add(tick);
+      }
+      if (bytes[0] === 0x82) expect(held.delete(bytes[1])).toBe(true);
+    }
+    expect(held.size).toBe(0);
+    // two semitones a second for ten seconds, plus the first chord
+    expect(attacks.size).toBeGreaterThanOrEqual(20);
+    expect(attacks.size).toBeLessThanOrEqual(21);
+  });
+
+  it("gives each bend channel its own track", () => {
+    const p = patch({ root: 0, dir: -1, speed: 3 });
+    const file = encodeMidi(p, { ...settings, mode: "bend" }, 5);
+    const { format, tracks } = readMidi(file);
+    expect([format, tracks.length]).toEqual([1, 2]);
+    tracks.forEach((events, i) => {
+      const played = events.filter(({ bytes }) => bytes[0] < 0xf0);
+      expect(played.every(({ bytes }) => (bytes[0] & 15) === 2 + i)).toBe(true);
+      expect(played.some(({ bytes }) => bytes[0] >> 4 === 14)).toBe(true);
+      expect(played.some(({ bytes }) => bytes[0] >> 4 === 9)).toBe(true);
+    });
+  });
+
+  it("manages a very busy file", () => {
+    const p = patch({ speed: 24, chord: 4095, width: 3 });
+    const busy: MidiSettings = { mode: "bend", channel: 0, voices: 64 };
+    expect(readMidi(encodeMidi(p, busy, 30)).tracks.length).toBe(2);
+  });
+
+  it("names files after the patch", () => {
+    const p = patch({ root: 1 });
+    expect(exportName(p, 30)).toBe("shepard-tone-Csharp-minor-9-30s");
   });
 });

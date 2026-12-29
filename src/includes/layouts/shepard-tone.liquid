@@ -41,11 +41,13 @@ layout: base.liquid
     </section>
     <section id="sh-tone"><h2>tone</h2></section>
     <section>
-      <h2>midi out</h2>
+      <h2>midi</h2>
       <button id="sh-midi-connect" class="sh-btn" type="button">connect midi</button>
-      <div id="sh-midi-options" class="sh-midi" hidden>
+      <div id="sh-midi-output" class="sh-fields" hidden>
         <label for="sh-midi-port">output</label>
         <select id="sh-midi-port"></select>
+      </div>
+      <div class="sh-fields">
         <label for="sh-midi-mode">motion</label>
         <select id="sh-midi-mode">
           <option value="steps">semitone steps</option>
@@ -63,6 +65,24 @@ layout: base.liquid
         </select>
       </div>
       <p id="sh-midi-status" class="sh-note" role="status"></p>
+    </section>
+    <section>
+      <h2>export</h2>
+      <div class="sh-fields">
+        <label for="sh-export-length">length</label>
+        <select id="sh-export-length">
+          <option value="10">10 seconds</option>
+          <option value="30" selected>30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+        </select>
+      </div>
+      <div class="sh-row">
+        <button id="sh-export-wav" class="sh-btn" type="button">export wav</button>
+        <button id="sh-export-midi" class="sh-btn" type="button">export midi</button>
+      </div>
+      <p id="sh-export-status" class="sh-note" role="status"></p>
     </section>
   </aside>
 </main>

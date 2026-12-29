@@ -510,6 +510,8 @@ export interface Telemetry {
 export interface SynthOptions {
   params: Params;
   position: number;
+  /** no telemetry: nobody is watching an export */
+  quiet?: boolean;
 }
 
 export const PROCESSOR = "shepard-tone";
@@ -524,11 +526,13 @@ if (typeof registerProcessor === "function") {
     PROCESSOR,
     class extends AudioWorkletProcessor {
       private readonly synth: ShepardSynth;
+      private readonly quiet: boolean;
       private blocks = 0;
 
       constructor(options: { processorOptions: SynthOptions }) {
         super();
-        const { params, position } = options.processorOptions;
+        const { params, position, quiet } = options.processorOptions;
+        this.quiet = quiet ?? false;
         this.synth = new ShepardSynth(sampleRate, params, position);
         this.port.onmessage = (e: MessageEvent<Params>) =>
           this.synth.set(e.data);
@@ -537,7 +541,7 @@ if (typeof registerProcessor === "function") {
       process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
         const [left, right] = outputs[0];
         this.synth.render(left, right);
-        if (this.blocks++ % 4 === 0) {
+        if (!this.quiet && this.blocks++ % 4 === 0) {
           const report: Telemetry = {
             position: this.synth.motion.position,
             goal: this.synth.motion.goal,

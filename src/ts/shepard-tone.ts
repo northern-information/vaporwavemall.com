@@ -15,6 +15,13 @@ import {
   sanitize,
   toUnit,
 } from "./lib/shepard-core.js";
+import {
+  EXPORT_RATE,
+  encodeMidi,
+  encodeWav,
+  exportName,
+  peakGain,
+} from "./lib/shepard-export.js";
 import { MidiPanel } from "./lib/shepard-midi-panel.js";
 import { Spiral } from "./lib/shepard-spiral.js";
 
@@ -27,14 +34,18 @@ const midi = new MidiPanel();
 
 // --- audio ---------------------------------------------------------------------
 
-interface Rig {
-  ctx: AudioContext;
+/** Everything ahead of the volume knob, shared by playback and export. */
+interface Voice {
   synth: AudioWorkletNode;
   dry: GainNode;
   wet: GainNode;
-  volume: GainNode;
   /** opens and closes on play and stop */
   gate: GainNode;
+}
+
+interface Rig extends Voice {
+  ctx: AudioContext;
+  volume: GainNode;
   analyser: AnalyserNode;
 }
 
@@ -47,7 +58,7 @@ let stopTimer = 0;
 let motion = new Motion(params.root);
 let cutoffShown = params.cutoff;
 
-const roomImpulse = (ctx: AudioContext): AudioBuffer => {
+const roomImpulse = (ctx: BaseAudioContext): AudioBuffer => {
   const length = Math.floor(ctx.sampleRate * 4.5);
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -63,6 +74,33 @@ const roomImpulse = (ctx: AudioContext): AudioBuffer => {
   return buffer;
 };
 
+const dryLevel = (space: number): number => Math.cos((space * Math.PI) / 2);
+const wetLevel = (space: number): number =>
+  Math.sin((space * Math.PI) / 2) * 1.6;
+
+const buildVoice = async (
+  ctx: BaseAudioContext,
+  options: SynthOptions,
+): Promise<Voice> => {
+  if (!ctx.audioWorklet) throw new Error("no AudioWorklet");
+  await ctx.audioWorklet.addModule(
+    new URL("./lib/shepard-core.js", import.meta.url).href,
+  );
+  const synth = new AudioWorkletNode(ctx, PROCESSOR, {
+    numberOfInputs: 0,
+    outputChannelCount: [2],
+    processorOptions: options,
+  });
+  const { space } = options.params;
+  const room = new ConvolverNode(ctx, { buffer: roomImpulse(ctx) });
+  const dry = new GainNode(ctx, { gain: dryLevel(space) });
+  const wet = new GainNode(ctx, { gain: wetLevel(space) });
+  const gate = new GainNode(ctx, { gain: 0 });
+  synth.connect(dry).connect(gate);
+  synth.connect(room).connect(wet).connect(gate);
+  return { synth, dry, wet, gate };
+};
+
 const buildRig = async (): Promise<Rig> => {
   // lets iPhones play this with the ringer switch off
   const session = (navigator as { audioSession?: { type: string } })
@@ -73,20 +111,11 @@ const buildRig = async (): Promise<Rig> => {
   try {
     // resume inside the click, before anything is awaited
     void ctx.resume();
-    if (!ctx.audioWorklet) throw new Error("no AudioWorklet");
-    await ctx.audioWorklet.addModule(
-      new URL("./lib/shepard-core.js", import.meta.url).href,
-    );
-    const options: SynthOptions = {
+    const voice = await buildVoice(ctx, {
       params: { ...params },
       position: motion.position,
-    };
-    const synth = new AudioWorkletNode(ctx, PROCESSOR, {
-      numberOfInputs: 0,
-      outputChannelCount: [2],
-      processorOptions: options,
     });
-    synth.port.onmessage = (e: MessageEvent<Telemetry>) => {
+    voice.synth.port.onmessage = (e: MessageEvent<Telemetry>) => {
       if (!playing) return;
       motion.position = e.data.position;
       cutoffShown = e.data.cutoff;
@@ -94,11 +123,7 @@ const buildRig = async (): Promise<Rig> => {
       midi.update(e.data.goal, params);
     };
 
-    const room = new ConvolverNode(ctx, { buffer: roomImpulse(ctx) });
-    const dry = new GainNode(ctx);
-    const wet = new GainNode(ctx);
     const volume = new GainNode(ctx);
-    const gate = new GainNode(ctx, { gain: 0 });
     const limiter = new DynamicsCompressorNode(ctx, {
       threshold: -3,
       knee: 0,
@@ -110,13 +135,11 @@ const buildRig = async (): Promise<Rig> => {
       fftSize: 16384,
       smoothingTimeConstant: 0.72,
     });
-    synth.connect(dry).connect(gate);
-    synth.connect(room).connect(wet).connect(gate);
     // the picture taps in ahead of the volume knob
-    gate.connect(analyser);
-    gate.connect(volume).connect(limiter).connect(ctx.destination);
+    voice.gate.connect(analyser);
+    voice.gate.connect(volume).connect(limiter).connect(ctx.destination);
 
-    const built = { ctx, synth, dry, wet, volume, gate, analyser };
+    const built = { ctx, ...voice, volume, analyser };
     ctx.onstatechange = () => {
       // a phone call or another app can take the audio away
       if (playing && ctx.state !== "running") setPlaying(false);
@@ -136,8 +159,8 @@ const syncRig = (jump = false): void => {
     jump
       ? node.gain.setValueAtTime(value, currentTime)
       : node.gain.setTargetAtTime(value, currentTime, 0.03);
-  set(rig.dry, Math.cos((params.space * Math.PI) / 2));
-  set(rig.wet, Math.sin((params.space * Math.PI) / 2) * 1.6);
+  set(rig.dry, dryLevel(params.space));
+  set(rig.wet, wetLevel(params.space));
   // full volume runs into the limiter; the default sits a few dB below it
   set(rig.volume, 1.9 * params.volume ** 2);
 };
@@ -190,6 +213,83 @@ const stop = (): void => {
 };
 
 const toggle = (): void => void (playing ? stop() : start());
+
+// --- export ----------------------------------------------------------------------
+
+const exportNote = (text: string): void => {
+  $("sh-export-status").textContent = text;
+};
+
+const exportSeconds = (): number =>
+  Number($<HTMLSelectElement>("sh-export-length").value);
+
+const download = (
+  bytes: Uint8Array<ArrayBuffer>,
+  type: string,
+  name: string,
+): void => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([bytes], { type }));
+  link.download = name;
+  link.click();
+  // give a slow save dialog time to read it
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  exportNote(`Saved ${name}`);
+};
+
+/** Renders the patch from its root, faster than real time and out of earshot. */
+const exportWav = async (): Promise<void> => {
+  const button = $<HTMLButtonElement>("sh-export-wav");
+  const seconds = exportSeconds();
+  const patch = { ...params };
+  button.disabled = true;
+  exportNote("Rendering…");
+  let progress = 0;
+  try {
+    const ctx = new OfflineAudioContext(2, seconds * EXPORT_RATE, EXPORT_RATE);
+    const { gate } = await buildVoice(ctx, {
+      params: patch,
+      position: patch.root / 12,
+      quiet: true,
+    });
+    // just enough fade at each end not to click
+    gate.gain.setValueAtTime(0, 0);
+    gate.gain.linearRampToValueAtTime(1, 0.01);
+    gate.gain.setValueAtTime(1, seconds - 0.02);
+    gate.gain.linearRampToValueAtTime(0, seconds);
+    // no volume knob or limiter here: the file is levelled by its peak instead
+    gate.connect(ctx.destination);
+    progress = window.setInterval(() => {
+      const done = Math.floor((100 * ctx.currentTime) / seconds);
+      exportNote(`Rendering… ${done}%`);
+    }, 200);
+    const audio = await ctx.startRendering();
+    const channels = [audio.getChannelData(0), audio.getChannelData(1)];
+    download(
+      encodeWav(channels, EXPORT_RATE, peakGain(channels)),
+      "audio/wav",
+      `${exportName(patch, seconds)}.wav`,
+    );
+  } catch (error) {
+    console.error(error);
+    exportNote("The export failed. A shorter length may work.");
+  } finally {
+    clearInterval(progress);
+    button.disabled = false;
+  }
+};
+
+const exportMidi = (): void => {
+  const seconds = exportSeconds();
+  download(
+    encodeMidi(params, midi.settings(), seconds),
+    "audio/midi",
+    `${exportName(params, seconds)}.mid`,
+  );
+};
+
+$("sh-export-wav").addEventListener("click", () => void exportWav());
+$("sh-export-midi").addEventListener("click", exportMidi);
 
 // --- controls --------------------------------------------------------------------
 

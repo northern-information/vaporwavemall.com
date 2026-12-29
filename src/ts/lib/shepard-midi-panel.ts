@@ -14,7 +14,7 @@ export class MidiPanel {
   private out: MidiOut | null = null;
 
   private readonly connect = el<HTMLButtonElement>("sh-midi-connect");
-  private readonly options = el("sh-midi-options");
+  private readonly output = el("sh-midi-output");
   private readonly status = el("sh-midi-status");
   private readonly ports = el<HTMLSelectElement>("sh-midi-port");
   private readonly mode = el<HTMLSelectElement>("sh-midi-mode");
@@ -62,7 +62,7 @@ export class MidiPanel {
       this.connect.disabled = false;
     }
     this.connect.hidden = true;
-    this.options.hidden = false;
+    this.output.hidden = false;
     this.access.onstatechange = () => this.list();
     this.list(true);
   }
@@ -103,7 +103,8 @@ export class MidiPanel {
     if (!automatic) this.store();
   }
 
-  private settings(): MidiSettings {
+  /** also used by the .mid export, so they work without a connection */
+  settings(): MidiSettings {
     return {
       mode: this.mode.value === "bend" ? "bend" : "steps",
       channel: Number(this.channel.value),
