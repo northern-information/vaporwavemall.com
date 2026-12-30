@@ -1,0 +1,43 @@
+{
+  // Password gate for the 2026 moodboarding wrapped. Deployed alongside the
+  // site by .github/workflows/deploy.yml. These routes are more specific than
+  // the site Worker's, so they win for this path only.
+  "name": "moodboarding-2026",
+  "main": "worker.ts",
+  "compatibility_date": "2026-05-14",
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "vaporwavemall.com/moodboarding-2026*",
+      "zone_name": "vaporwavemall.com"
+    },
+    {
+      "pattern": "www.vaporwavemall.com/moodboarding-2026*",
+      "zone_name": "vaporwavemall.com"
+    }
+  ],
+  // The page, data and images. They live here and not in the repo because the
+  // repo is public.
+  "kv_namespaces": [
+    {
+      "binding": "CONTENT",
+      "id": "0fdbf7ec758c4b458d8c7b95e7e4439c"
+    }
+  ],
+  // Password attempts per IP address.
+  "ratelimits": [
+    {
+      "name": "ATTEMPTS",
+      "namespace_id": "2026",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
+    }
+  ]
+  // PASSWORD is a secret: wrangler secret put PASSWORD
+}

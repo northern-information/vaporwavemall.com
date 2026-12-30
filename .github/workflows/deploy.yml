@@ -38,3 +38,9 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: deploy --config workers/cors-proxy/wrangler.jsonc
+
+      - name: Deploy moodboarding-2026 worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          command: deploy --config workers/moodboarding-2026/wrangler.jsonc
